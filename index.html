@@ -86,7 +86,7 @@
         <span class="nav-label">AI 问答</span>
       </button>      <button class="nav-item" data-nav="boards">
         <span class="nav-ico"><svg class="ico"><use href="#i-graph"/></svg></span>
-        <span class="nav-label">关系画布</span>
+        <span class="nav-label">关系图</span>
       </button>
       <button class="nav-item" data-nav="settings">
         <span class="nav-ico"><svg class="ico"><use href="#i-settings"/></svg></span>
@@ -115,7 +115,7 @@
         <button data-nav-icon="diary" title="日记"><svg class="ico"><use href="#i-calendar"/></svg></button>
         <button data-nav-icon="todos" title="待办" aria-label="待办"><svg class="ico"><use href="#i-todo"/></svg></button>
         <button data-nav-icon="ai" title="AI 问答"><svg class="ico"><use href="#i-spark"/></svg></button>
-        <button data-nav-icon="boards" title="关系画布"><svg class="ico"><use href="#i-graph"/></svg></button>
+        <button data-nav-icon="boards" title="关系图"><svg class="ico"><use href="#i-graph"/></svg></button>
       </div>
       <div class="topbar-right">
         <div class="search-box" id="search-box">
@@ -189,12 +189,47 @@
       </div>
     </section>
     <section class="pane hidden" id="view-boards">
-      <div class="pane-inner">
-        <div class="pane-head">
-          <div class="pane-desc">把不同笔记拖进同一张画布，用箭头连起来，就是一个整体思维导图。</div>
-          <button class="ghost-btn" id="btn-new-board"><svg class="ico"><use href="#i-plus"/></svg>新建画布</button>
+      <div class="pane-inner relations-pane">
+        <div class="relations-tabs" aria-label="笔记关系视图">
+          <button type="button" class="ghost-btn" id="show-note-graph" aria-pressed="true">笔记关系图</button>
+          <button type="button" class="ghost-btn" id="show-manual-boards" aria-pressed="false">手绘画布</button>
         </div>
-        <div class="board-list" id="board-list"></div>
+        <section id="note-graph" aria-label="笔记关系图">
+          <div class="graph-toolbar">
+            <input type="search" id="graph-search" aria-label="筛选笔记" placeholder="筛选笔记…">
+            <label><input type="checkbox" id="graph-hide-isolated"> 隐藏孤立笔记</label>
+            <button type="button" id="graph-fit" class="ghost-btn">适应窗口</button>
+          </div>
+          <div class="graph-local hidden" id="graph-local-controls">
+            <strong id="graph-local-title"></strong>
+            <label>关联层级
+              <select id="graph-depth">
+                <option value="1">1 层</option>
+                <option value="2">2 层</option>
+                <option value="3">3 层</option>
+              </select>
+            </label>
+            <button type="button" class="ghost-btn" id="graph-global">返回全局</button>
+          </div>
+          <div class="graph-stage">
+            <canvas id="graph-canvas" tabindex="0" aria-label="笔记节点。拖动平移，滚轮或双指缩放。键盘可用方向键平移、加减键缩放。"></canvas>
+            <div class="graph-info">
+              <span id="graph-summary"></span>
+              <div class="graph-selection hidden" id="graph-selection">
+                <strong id="graph-selected-title"></strong>
+                <button type="button" class="ghost-btn" id="graph-open-note">打开笔记</button>
+                <button type="button" class="ghost-btn" id="graph-focus-note">查看局部</button>
+              </div>
+            </div>
+            <p class="graph-empty hidden" id="graph-empty"></p>
+          </div>
+        </section>
+        <section id="manual-boards" class="hidden" aria-label="手绘画布">
+          <div class="pane-head">
+            <button class="ghost-btn" id="btn-new-board"><svg class="ico"><use href="#i-plus"/></svg>新建画布</button>
+          </div>
+          <div class="board-list" id="board-list"></div>
+        </section>
       </div>
     </section>
 
@@ -392,6 +427,7 @@
 <script src="js/ui.js"></script>
 <script src="js/ai.js"></script>
 <script src="js/todos.js"></script>
+<script src="js/note-graph.js"></script>
 <script src="js/app.js"></script>
 <script>
 /* 注册 Service Worker：https 或 localhost 下可用，从而支持「安装到桌面」 */

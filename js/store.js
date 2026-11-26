@@ -55,43 +55,57 @@
     });
   }
 
-  /**
-   * 压缩图片：长边不超过 maxDim，输出 jpeg。
-   * 小体积 PNG 直接原样保留，避免损失。
-   */
+  async function imageBlob(file) {
+    var signature = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+    var ascii = String.fromCharCode.apply(null, signature);
+    var mime = '';
+    if (ascii.startsWith('\x89PNG\r\n\x1a\n')) mime = 'image/png';
+    else if (signature[0] === 0xff && signature[1] === 0xd8 && signature[2] === 0xff) mime = 'image/jpeg';
+    else if (ascii.startsWith('RIFF') && ascii.slice(8, 12) === 'WEBP') mime = 'image/webp';
+    else if (ascii.startsWith('GIF87a') || ascii.startsWith('GIF89a')) mime = 'image/gif';
+    else if (ascii.slice(4, 8) === 'ftyp' && /^(avif|avis)$/.test(ascii.slice(8, 12))) mime = 'image/avif';
+    else if (/^image\//i.test(file.type)) mime = file.type;
+    else if (/\.svg$/i.test(file.name || '')) mime = 'image/svg+xml';
+    if (!mime) throw new Error('Unrecognized image format');
+    return mime === file.type ? file : file.slice(0, file.size, mime);
+  }
+
+  /** 普通照片限制长边。长截图保留原图，便于在预览里读清文字。 */
   async function compressImage(file, maxDim) {
     maxDim = maxDim || 1600;
-    var raw = await readFileAsDataURL(file);
+    var blob = await imageBlob(file);
+    var url = URL.createObjectURL(blob);
+    try {
+      var img = await loadImage(url);
+      var w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) throw new Error('Invalid image dimensions');
+      var ratio = Math.max(w, h) / Math.min(w, h);
+      if (ratio >= 3 || blob.size < 420 * 1024 && blob.type !== 'image/jpeg') {
+        return await readFileAsDataURL(blob);
+      }
 
-    // 小图 / 小文件 原样保留
-    if (file.size < 420 * 1024 && !/^image\/(jpeg|jpg)$/i.test(file.type)) {
-      return raw;
+      var scale = Math.min(1, maxDim / Math.max(w, h));
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(w * scale));
+      cv.height = Math.max(1, Math.round(h * scale));
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = '#0b0d11';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+
+      var encoded = await new Promise(function (resolve) { cv.toBlob(resolve, 'image/jpeg', 0.84); });
+      return await readFileAsDataURL(encoded && encoded.size < blob.size ? encoded : blob);
+    } finally {
+      URL.revokeObjectURL(url);
     }
-
-    var img = await loadImage(raw);
-    var w = img.naturalWidth, h = img.naturalHeight;
-    var scale = Math.min(1, maxDim / Math.max(w, h));
-    var tw = Math.max(1, Math.round(w * scale));
-    var th = Math.max(1, Math.round(h * scale));
-
-    var cv = document.createElement('canvas');
-    cv.width = tw; cv.height = th;
-    var ctx = cv.getContext('2d');
-    ctx.fillStyle = '#0b0d11';
-    ctx.fillRect(0, 0, tw, th);
-    ctx.drawImage(img, 0, 0, tw, th);
-
-    var out = cv.toDataURL('image/jpeg', 0.84);
-    // 压缩反而变大就用原图
-    return out.length < raw.length ? out : raw;
   }
 
   /** 新增图片，返回 imageId */
   async function addImage(file) {
     var dataUrl = await compressImage(file);
     var id = uid('img_');
-    imgCache[id] = dataUrl;
     await DB.set('images', id, dataUrl);
+    imgCache[id] = dataUrl;
     return id;
   }
 
