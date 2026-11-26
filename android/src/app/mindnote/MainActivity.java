@@ -174,6 +174,22 @@ public class MainActivity extends Activity {
         if (params.isCaptureEnabled()) {
             return startCamera();
         }
+        for (String type : params.getAcceptTypes()) {
+            if (!"image/*".equals(type)) continue;
+            Intent document = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            document.addCategory(Intent.CATEGORY_OPENABLE);
+            document.setType("*/*");
+            document.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/octet-stream"});
+            document.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
+                    params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE);
+            try {
+                startActivityForResult(document, REQ_FILE);
+                return true;
+            } catch (ActivityNotFoundException ignored) {
+                // Fall back to the WebView's picker if the document picker is unavailable.
+            }
+            break;
+        }
         try {
             Intent intent = params.createIntent();
             intent.addCategory(Intent.CATEGORY_OPENABLE);
@@ -254,7 +270,13 @@ public class MainActivity extends Activity {
                     results = new Uri[]{data.getData()};
                 }
             }
-            finishFileSelection(results);
+            if (results != null) {
+                results = java.util.Arrays.stream(results)
+                        .filter(uri -> uri != null && "content".equals(uri.getScheme())
+                                && !(getPackageName() + ".capture").equals(uri.getAuthority()))
+                        .toArray(Uri[]::new);
+            }
+            finishFileSelection(results != null && results.length != 0 ? results : null);
             return;
         }
         super.onActivityResult(requestCode, resultCode, data);
