@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.0.7';
+  var BUILD = '1.0.8';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -270,7 +270,7 @@
         im.addEventListener('click', function (e) {
           e.stopPropagation();
           if (card.__suppress) return;
-          viewImage(this.src);
+          viewNoteImage(n, b.id, -1);
         });
         thumbs.appendChild(im);
       });
@@ -402,8 +402,40 @@
   }
 
   /* ================= 图片查看器 ================= */
-  function viewImage(src) {
-    if (!src || App.viewer) return;
+  function viewNoteImage(note, blockId, ordinal) {
+    if (!note) return;
+    var gallery = [];
+    var start = -1;
+    function add(imageId, id, order) {
+      var src = Store.getImage(imageId);
+      if (!src) return;
+      if (id === blockId && order === ordinal) start = gallery.length;
+      gallery.push({ src: src });
+    }
+    (note.blocks || []).forEach(function (block) {
+      if (block.type === 'image') add(block.imageId, block.id, -1);
+      else {
+        var n = 0;
+        (block.items || []).forEach(function (item) {
+          if (item.t === 'img') add(item.imageId, block.id, n++);
+        });
+      }
+    });
+    viewImage(gallery, start);
+  }
+
+  function viewCanvasImage(board, nodeId) {
+    if (!board) return;
+    var photos = board.nodes.filter(function (node) { return node.type === 'image'; }).map(function (node) {
+      return { id: node.id, src: Store.getImage(node.imageId),
+        x: node.x + node.w / 2, y: node.y + node.h / 2 };
+    }).filter(function (photo) { return photo.src; });
+    var start = photos.findIndex(function (photo) { return photo.id === nodeId; });
+    viewImage(photos, start, true);
+  }
+
+  function viewImage(photos, index, spatial) {
+    if (!photos[index] || App.viewer) return;
     var mask = document.createElement('div');
     mask.className = 'img-viewer';
     mask.setAttribute('role', 'dialog');
@@ -412,54 +444,157 @@
     var stage = document.createElement('div');
     stage.className = 'iv-stage';
     var img = document.createElement('img');
-    img.src = src;
     img.alt = '图片预览';
     img.draggable = false;
     stage.appendChild(img);
-    var close = document.createElement('button');
-    close.type = 'button';
-    close.className = 'iv-close';
-    close.setAttribute('aria-label', '关闭图片');
-    close.innerHTML = '<svg class="ico"><use href="#i-close"/></svg>';
-    close.addEventListener('click', goBack);
+
     var controls = document.createElement('div');
     controls.className = 'iv-controls';
-    var scale = 1, x = 0, y = 0;
+    var navigation = document.createElement('div');
+    navigation.className = 'iv-nav';
+    var position = document.createElement('span');
+    position.className = 'iv-position';
+    position.setAttribute('aria-live', 'polite');
+    var close = button(mask, '关闭图片', '', goBack);
+    close.className = 'iv-close';
+    close.innerHTML = '<svg class="ico"><use href="#i-close"/></svg>';
+
+    var scale = 1, x = 0, y = 0, slideX = 0, slideY = 0;
+    var width = 0, height = 0, insetY = 0;
     var longScreenshot = false;
+    var landscape;
     var pointers = new Map();
-    var resize = new AbortController();
-    function control(label, text, action) {
+    var gesture = null;
+    var backdropTap = false;
+    var lifecycle = new AbortController();
+
+    function button(host, label, text, action) {
       var btn = document.createElement('button');
       btn.type = 'button';
       btn.setAttribute('aria-label', label);
       btn.title = label;
       btn.textContent = text;
       btn.addEventListener('click', action);
-      controls.appendChild(btn);
+      host.appendChild(btn);
       return btn;
     }
-    var zoomOut = control('缩小', '−', function () { zoom(scale / 1.4); render(); });
-    var reset = control('恢复适应屏幕', '100%', function () { resetView(); render(); });
-    var zoomIn = control('放大', '+', function () { zoom(scale * 1.4); render(); });
-    mask.append(stage, controls, close);
+    var zoomOut = button(controls, '缩小', '−', function () { zoom(scale / 1.4); render(); });
+    var reset = button(controls, '恢复适应屏幕', '100%', function () { resetView(); render(); });
+    reset.className = 'iv-zoom-level';
+    var zoomIn = button(controls, '放大', '+', function () { zoom(scale * 1.4); render(); });
+
+    var directions = [
+      { key: 'ArrowLeft', x: -1, y: 0, symbol: '←', label: spatial ? '查看左侧图片' : '上一张图片' },
+      { key: 'ArrowUp', x: 0, y: -1, symbol: '↑', label: '查看上方图片' },
+      { key: 'ArrowDown', x: 0, y: 1, symbol: '↓', label: '查看下方图片' },
+      { key: 'ArrowRight', x: 1, y: 0, symbol: '→', label: spatial ? '查看右侧图片' : '下一张图片' }
+    ].filter(function (dir) { return spatial || dir.x; });
+
+    if (photos.length > 1) {
+      directions.forEach(function (dir) {
+        dir.button = button(navigation, dir.label, dir.symbol, function () { navigate(dir); });
+      });
+      mask.append(navigation);
+      if (!spatial) mask.append(position);
+    }
+    mask.prepend(stage);
+    mask.append(controls, close);
+
+    function destination(dir) {
+      if (!spatial) return photos[index + dir.x] ? index + dir.x : -1;
+
+      var origin = photos[index];
+      var best = -1, score = Infinity;
+      photos.forEach(function (photo, next) {
+        var dx = photo.x - origin.x, dy = photo.y - origin.y;
+        var ahead = dx * dir.x + dy * dir.y;
+        var across = Math.abs(dx * dir.y - dy * dir.x);
+        if (ahead <= 0 || across > ahead * 1.55) return;
+        var cost = Math.hypot(dx, dy) + across * 1.35;
+        if (cost < score) { best = next; score = cost; }
+      });
+      return best;
+    }
+
+    function navigate(dir) {
+      var next = destination(dir);
+      if (next !== -1) showPhoto(next);
+    }
+
+    function showPhoto(next) {
+      index = next;
+      width = height = 0;
+      longScreenshot = false;
+      resetView();
+      img.classList.add('iv-loading');
+      img.src = photos[index].src;
+      position.textContent = (index + 1) + ' / ' + photos.length;
+      img.alt = spatial ? '画布图片预览' : '第 ' + (index + 1) + ' 张图片';
+      directions.forEach(function (dir) {
+        if (dir.button) dir.button.disabled = destination(dir) === -1;
+      });
+      if (img.complete && img.naturalWidth) imageLoaded();
+      else render();
+    }
+
+    function panBounds() {
+      return {
+        x: Math.max(0, (width * scale - stage.clientWidth) / 2),
+        y: Math.max(0, (height * scale - stage.clientHeight) / 2 + (longScreenshot ? insetY : 0))
+      };
+    }
 
     function render() {
-      var maxX = Math.max(0, (img.offsetWidth * scale - stage.clientWidth) / 2);
-      var extra = longScreenshot ? 56 : 0;
-      var maxY = Math.max(0, (img.offsetHeight * scale - stage.clientHeight) / 2 + extra);
-      x = Math.max(-maxX, Math.min(maxX, x));
-      y = Math.max(-maxY, Math.min(maxY, y));
-      img.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0) scale(' + scale + ')';
+      var bounds = panBounds();
+      x = Math.max(-bounds.x, Math.min(bounds.x, x));
+      y = Math.max(-bounds.y, Math.min(bounds.y, y));
+      img.style.transform = 'translate3d(' + (x + slideX) + 'px,' + (y + slideY) + 'px,0) scale(' + scale + ')';
       reset.textContent = Math.round(scale * 100) + '%';
       zoomOut.disabled = scale <= 1;
       zoomIn.disabled = scale >= 6;
-      stage.classList.toggle('is-zoomed', longScreenshot || scale > 1);
+      stage.classList.toggle('is-zoomed', bounds.x > 1 || bounds.y > 1);
     }
+
     function resetView() {
       scale = 1;
-      x = 0;
-      y = longScreenshot ? Math.max(0, (img.offsetHeight - stage.clientHeight) / 2 + 48) : 0;
+      slideX = slideY = x = 0;
+      y = longScreenshot ? panBounds().y : 0;
     }
+
+    function setImmersive(value) {
+      if (window.RuibuViewer && RuibuViewer.setImmersive) RuibuViewer.setImmersive(value);
+    }
+
+    function fitImage(resetOrientation) {
+      var newLandscape = stage.clientWidth > stage.clientHeight;
+      var turned = newLandscape !== landscape;
+      if (turned) {
+        landscape = newLandscape;
+        setImmersive(landscape);
+      }
+      if (!img.naturalWidth) return;
+      var style = getComputedStyle(stage);
+      var w = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      var h = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      insetY = parseFloat(style.paddingTop);
+      // 长截图按宽度显示，从顶部往下读。普通图按可用区域完整缩放。
+      var ratio = longScreenshot ? Math.min(1, w / img.naturalWidth) :
+        Math.min(w / img.naturalWidth, h / img.naturalHeight);
+      width = img.naturalWidth * ratio;
+      height = img.naturalHeight * ratio;
+      img.style.width = width + 'px';
+      img.style.height = height + 'px';
+      if (turned || resetOrientation) resetView();
+      render();
+    }
+
+    function imageLoaded() {
+      if (!img.naturalWidth) return;
+      longScreenshot = img.naturalHeight > img.naturalWidth * 3;
+      img.classList.remove('iv-loading');
+      fitImage(true);
+    }
+
     function zoom(next, anchor) {
       next = Math.max(1, Math.min(6, next));
       var bounds = stage.getBoundingClientRect();
@@ -469,14 +604,34 @@
       y = cy + (y - cy) * next / scale;
       scale = next;
     }
+
     function midpoint(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
     function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
+    function swipeDirection(dx, dy) {
+      var horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
+      var vertical = spatial && Math.abs(dy) > Math.abs(dx) * 1.2;
+      // 优先移动已放大的图片。长截图可在滚动到首尾后继续切换。
+      if (horizontal && gesture.bounds.x <= 1) {
+        return directions.find(function (dir) { return dir.x === (dx < 0 ? 1 : -1); });
+      }
+      if (vertical && (gesture.bounds.y <= 1 || longScreenshot && scale === 1 &&
+          (dy < 0 ? gesture.y <= -gesture.bounds.y + 2 : gesture.y >= gesture.bounds.y - 2))) {
+        return directions.find(function (dir) { return dir.y === (dy < 0 ? 1 : -1); });
+      }
+      return null;
+    }
+
     stage.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0 || pointers.size >= 2) return;
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      var point = { x: e.clientX, y: e.clientY };
+      pointers.set(e.pointerId, point);
+      backdropTap = pointers.size === 1;
+      gesture = backdropTap ? { start: point, bounds: panBounds(), y: y } : null;
+      slideX = slideY = 0;
       stage.setPointerCapture(e.pointerId);
     });
+
     stage.addEventListener('pointermove', function (e) {
       if (!pointers.has(e.pointerId)) return;
       var before = Array.from(pointers.values());
@@ -491,48 +646,73 @@
         x += to.x - from.x;
         y += to.y - from.y;
       } else {
-        x += next.x - previous.x;
-        y += next.y - previous.y;
+        var dx = gesture ? next.x - gesture.start.x : 0;
+        var dy = gesture ? next.y - gesture.start.y : 0;
+        if (Math.hypot(dx, dy) > 7) backdropTap = false;
+        var dir = gesture && !backdropTap && swipeDirection(dx, dy);
+        if (dir) {
+          var drag = (destination(dir) === -1 ? 0.08 : 0.38);
+          slideX = dir.x ? dx * drag : 0;
+          slideY = dir.y ? dy * drag : 0;
+        } else {
+          slideX = slideY = 0;
+          x += next.x - previous.x;
+          y += next.y - previous.y;
+        }
       }
       render();
     });
+
+    function finishPointer(e) {
+      if (!pointers.delete(e.pointerId)) return;
+      var dir = null;
+      if (gesture && e.type === 'pointerup') {
+        var dx = e.clientX - gesture.start.x, dy = e.clientY - gesture.start.y;
+        if (Math.max(Math.abs(dx), Math.abs(dy)) >= 40) {
+          backdropTap = false;
+          dir = swipeDirection(dx, dy);
+        }
+      }
+      gesture = null;
+      slideX = slideY = 0;
+      if (dir) navigate(dir);
+      render();
+    }
+
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (type) {
-      stage.addEventListener(type, function (e) { pointers.delete(e.pointerId); });
+      stage.addEventListener(type, finishPointer);
     });
     stage.addEventListener('wheel', function (e) {
       e.preventDefault();
       zoom(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), { x: e.clientX, y: e.clientY });
       render();
     }, { passive: false });
-    mask.addEventListener('click', function (e) {
-      if (e.target === mask) { goBack(); return; }
-      if (e.target !== stage || longScreenshot || scale > 1) return;
+    stage.addEventListener('click', function (e) {
+      if (!backdropTap || longScreenshot || scale > 1) return;
       var box = img.getBoundingClientRect();
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) goBack();
     });
+    mask.addEventListener('keydown', function (e) {
+      var dir = directions.find(function (d) { return d.key === e.key; });
+      if (!dir) return;
+      e.preventDefault();
+      navigate(dir);
+    });
 
     function shut() {
-      resize.abort();
+      lifecycle.abort();
+      setImmersive(false);
       mask.remove();
       App.viewer = null;
     }
 
+    img.addEventListener('load', imageLoaded);
+    window.addEventListener('resize', function () { fitImage(false); }, { signal: lifecycle.signal });
     document.body.appendChild(mask);
-    function initImage() {
-      longScreenshot = img.naturalHeight > img.naturalWidth * 3;
-      if (longScreenshot) {
-        stage.classList.add('is-long');
-        img.style.width = img.naturalWidth + 'px';
-      }
-      resetView();
-      render();
-    }
-    if (img.complete && img.naturalWidth) initImage();
-    else img.addEventListener('load', initImage, { once: true });
-    window.addEventListener('resize', render, { signal: resize.signal });
     App.viewer = { close: shut };
     pushLayer('image', shut);
-    render();
+    showPhoto(index);
+    close.focus({ preventScroll: true });
   }
 
   /* ================= 层级栈：多级返回 ================= */
@@ -621,7 +801,7 @@
     var el = document.createElement('div');
     el.className = 'blk blk-text';
     el.dataset.bid = b.id;
-    paintRich(el, b);
+    paintRich(el, b, note);
 
     el.addEventListener('click', function (e) {
       if (el.isContentEditable) return;
@@ -631,10 +811,27 @@
     return el;
   }
 
-  function paintRich(el, b) {
+  function paintRich(el, b, note) {
     el.contentEditable = 'false';
     el.classList.remove('editing');
-    el.innerHTML = RUIBU.rich(b.items || []);
+    var emptyGap = b.imageSeparator && blockIsEmpty(b);
+    el.classList.toggle('image-separator', !!emptyGap);
+    el.innerHTML = emptyGap ? '' : RUIBU.rich(b.items || []);
+    if (!emptyGap) return;
+
+    var remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'note-gap-remove';
+    remove.textContent = '×';
+    remove.title = '移除此空行';
+    remove.setAttribute('aria-label', remove.title);
+    remove.addEventListener('click', function (e) {
+      e.stopPropagation();
+      Store.setBlocks(note.id, note.blocks.filter(function (block) { return block !== b; }));
+      renderBlocks(note);
+      renderAll();
+    });
+    el.appendChild(remove);
   }
 
   /* ---------- 笔记图片拖动 ---------- */
@@ -674,7 +871,11 @@
       var handle = imageHandle(e.target);
       if (!handle) return;
       var img = handle.matches('img') ? handle : handle.querySelector('img');
-      if (img && img.getAttribute('src')) viewImage(img.src);
+      if (img && img.getAttribute('src')) {
+        var block = handle.closest('[data-bid]');
+        var ordinal = block ? Array.from(block.querySelectorAll('.inline-img, .inline-img-el')).indexOf(handle) : -1;
+        if (block) viewNoteImage(Store.getNote(App.noteId), block.dataset.bid, ordinal);
+      }
       e.stopPropagation();
     }, true);
     scroller.addEventListener('scroll', function () {
@@ -685,7 +886,7 @@
   }
 
   function imageHandle(node) {
-    if (!node.closest || node.closest('.blk-del')) return null;
+    if (!node.closest || node.closest('.blk-del, .img-split-target')) return null;
     return node.closest(IMAGE_HANDLE);
   }
 
@@ -1225,7 +1426,7 @@
     b.items = serializeBlock(el);
     Store.setBlocks(note.id, note.blocks);
     if (!silent) {
-      paintRich(el, b);
+      paintRich(el, b, note);
       renderAll();
     }
   }
@@ -1277,34 +1478,6 @@
     } catch (e) { }
   }
 
-  /* ---------- 整块图片（旧数据 / 拖到块之间） ---------- */
-  function imageBlockEl(note, b) {
-    var el = document.createElement('div');
-    el.className = 'blk blk-image';
-    el.dataset.bid = b.id;
-
-    var img = document.createElement('img');
-    img.src = Store.getImage(b.imageId);
-    img.dataset.iid = b.imageId;
-    img.draggable = false;
-    el.appendChild(img);
-
-    var del = document.createElement('button');
-    del.className = 'blk-del';
-    del.title = '删除这张图';
-    del.innerHTML = '✕';
-    del.addEventListener('click', function (e) {
-      e.stopPropagation();
-      note.blocks = note.blocks.filter(function (x) { return x.id !== b.id; });
-      Store.setBlocks(note.id, note.blocks);
-      renderBlocks(note);
-      renderAll();
-    });
-    el.appendChild(del);
-
-    return el;
-  }
-
   /* ---------- 渲染 ---------- */
   function renderBlocks(note) {
     var box = $('note-blocks');
@@ -1319,7 +1492,7 @@
     // 只迁移纯图片块，保留真正的图文混排和图片顺序。
     var changed = false;
     note.blocks = note.blocks.flatMap(function (block) {
-      if (block.type !== 'text') return [block];
+      if (block.type !== 'text' || block.imageSeparator) return [block];
       var items = block.items || [];
       var images = items.filter(function (item) { return item.t === 'img'; });
       var hasText = items.some(function (item) {
@@ -1336,7 +1509,7 @@
     // 只保留一个空的文字块（避免出现一摞「写点什么…」）
     var empties = [];
     note.blocks.forEach(function (b) {
-      if (b.type === 'text' && blockIsEmpty(b)) empties.push(b);
+      if (b.type === 'text' && !b.imageSeparator && blockIsEmpty(b)) empties.push(b);
     });
     if (empties.length > 1) {
       var keep = empties[empties.length - 1];
@@ -1357,7 +1530,9 @@
           run.push(note.blocks[i]);
           i++;
         }
-        box.appendChild(imageGridEl(note, run));
+        var grid = imageGridEl(note, run);
+        if (run.length > 1) box.appendChild(imageGridSplitToggle(grid));
+        box.appendChild(grid);
       } else {
         box.appendChild(textBlockEl(note, b));
         i++;
@@ -1371,6 +1546,37 @@
       addText.addEventListener('click', function () { ensureActiveBlock(note, true); });
       box.appendChild(addText);
     }
+    renderNoteImportProgress(note.id);
+  }
+
+  function imageGridSplitToggle(grid) {
+    var toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'note-split-toggle';
+    toggle.textContent = '分开图片';
+    toggle.setAttribute('aria-pressed', 'false');
+    toggle.addEventListener('click', function () {
+      var active = grid.classList.toggle('is-splitting');
+      toggle.setAttribute('aria-pressed', String(active));
+      toggle.textContent = active ? '取消分开' : '分开图片';
+    });
+    return toggle;
+  }
+
+  function addImageSeparator(note, afterId, startWriting) {
+    if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
+    var after = note.blocks.findIndex(function (block) { return block.id === afterId; });
+    if (Store.getNote(note.id) !== note || after < 0) return;
+    var gap = Store.newBlock('text');
+    gap.imageSeparator = true;
+    var blocks = note.blocks.slice();
+    blocks.splice(after + 1, 0, gap);
+    Store.setBlocks(note.id, blocks);
+    renderBlocks(note);
+    renderAll();
+    if (!startWriting) return;
+    var el = $('note-blocks').querySelector('[data-bid="' + gap.id + '"]');
+    if (el) startEditBlock(el, note, gap);
   }
 
   function imageGridEl(note, run) {
@@ -1388,18 +1594,36 @@
       cell.appendChild(img);
 
       var del = document.createElement('button');
+      del.type = 'button';
       del.className = 'blk-del';
       del.title = '删除这张图';
-      del.innerHTML = '✕';
-      del.addEventListener('click', function (e) {
+      del.setAttribute('aria-label', del.title);
+      del.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>';
+      del.addEventListener('click', async function (e) {
         e.stopPropagation();
-        note.blocks = note.blocks.filter(function (x) { return x.id !== b.id; });
-        Store.setBlocks(note.id, note.blocks);
+        if (!await UI.confirm('删除这张图？', '将图片从这条笔记的正文中移除。', '删除')) return;
+        if (Store.getNote(note.id) !== note) return;
+        Store.setBlocks(note.id, note.blocks.filter(function (x) { return x.id !== b.id; }));
         renderBlocks(note);
         renderAll();
       });
       cell.appendChild(del);
 
+      if (run.length > 1) {
+        var split = document.createElement('button');
+        split.type = 'button';
+        split.className = 'img-split-target';
+        split.textContent = '＋ 此图之后';
+        split.setAttribute('aria-label', '在这张图片之后插入文字或空行');
+        split.addEventListener('click', function () {
+          var r = split.getBoundingClientRect();
+          openCtxMenu(r.left, r.bottom + 4, [
+            { label: '写文字', icon: 'i-note', onClick: function () { addImageSeparator(note, b.id, true); } },
+            { label: '插入空行', icon: 'i-plus', onClick: function () { addImageSeparator(note, b.id, false); } }
+          ]);
+        });
+        cell.appendChild(split);
+      }
       grid.appendChild(cell);
     });
     return grid;
@@ -1439,7 +1663,7 @@
         var r2 = btn.getBoundingClientRect();
         var menuItems = tags.map(function (tg) {
           return {
-            label: '#' + tg.tag,
+            label: tg.tag,
             icon: 'i-hash',
             onClick: function () { insertNoteTag(note, tg.tag); }
           };
@@ -1547,6 +1771,7 @@
 
   /* ================= 选图（相册 / 拍照） ================= */
   function pickImages(mode, request) {
+    if (request.noteId) request.target = imageInsertTarget(request.noteId);
     if (mode === 'camera' && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
       openComputerCamera(request);
       return;
@@ -1601,47 +1826,49 @@
   }
 
   /** 图片插进当前笔记：有正在编辑的块就插在光标处，否则追加一个新块 */
-  async function insertImagesIntoNote(note, items) {
-    if (!note || !items.length) return;
+  function imageInsertTarget(noteId) {
+    var ab = App.activeBlock;
+    if (!ab || ab.note.id !== noteId || !ab.el.isConnected || !ab.el.isContentEditable) return null;
+    if (!serializeBlock(ab.el).some(function (item) {
+      return item.t === 'tag' || item.t === 'text' && item.v.trim();
+    })) return null;
+    var sel = window.getSelection();
+    var range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    if (!range || !ab.el.contains(range.startContainer) || !ab.el.contains(range.endContainer)) {
+      range = document.createRange();
+      range.selectNodeContents(ab.el);
+      range.collapse(false);
+    }
+    return { block: ab.block, editor: ab.el, range: range.cloneRange() };
+  }
+
+  function insertImagesIntoNote(note, ids, target) {
+    if (!note || !ids.length) return;
     var ab = App.activeBlock;
     var editing = ab && ab.note.id === note.id && ab.el.isConnected && ab.el.isContentEditable;
-    if (editing && items.length === 1 && serializeBlock(ab.el).some(function (item) {
-      return item.t === 'tag' || item.t === 'text' && item.v.trim();
-    })) {
-      items.forEach(function (it) {
-        var sel = window.getSelection();
-        var range = (sel && sel.rangeCount) ? sel.getRangeAt(0) : null;
-        if (range && ab.el.contains(range.startContainer)) {
-          insertImgAtRange(range, it.id, 130);
-        } else {
-          var img = document.createElement('img');
-          img.className = 'inline-img-el';
-          img.dataset.iid = it.id;
-          img.dataset.w = 130;
-          img.src = Store.getImage(it.id);
-          img.contentEditable = 'false';
-          ab.el.appendChild(img);
-        }
-      });
+    if (target && editing && ids.length === 1 && target.editor === ab.el &&
+        ab.el.contains(target.range.startContainer) && ab.el.contains(target.range.endContainer)) {
+      insertImgAtRange(target.range, ids[0], 130);
       saveBlockEdits(ab.el, note, ab.block, true);
       return;
     }
     if (editing) ab.el.__finishEdit();
     var blocks = (note.blocks || []).slice();
-    var news = items.map(function (it) { return Store.newBlock('image', { imageId: it.id }); });
-    blocks = blocks.concat(news);
-    note.blocks = blocks;
+    var news = ids.map(function (id) { return Store.newBlock('image', { imageId: id }); });
+    var targetIndex = target ? blocks.indexOf(target.block) : -1;
+    if (targetIndex >= 0) blocks.splice(targetIndex + 1, 0, ...news);
+    else blocks = blocks.concat(news);
     Store.setBlocks(note.id, blocks);
     if (App.noteId === note.id && !$('sheet-note').classList.contains('hidden')) renderBlocks(note);
     renderAll();
   }
 
-  async function appendImagesToNote(noteId, ids) {
+  async function appendImagesToNote(noteId, ids, target) {
     var note = Store.getNote(noteId);
-    if (!note) return;
-    await insertImagesIntoNote(note, ids.map(function (id) { return { id: id }; }));
-
+    if (!note) return false;
+    insertImagesIntoNote(note, ids, target);
     await syncNoteCanvasImages(note);
+    return true;
   }
 
   /* ================= 清理重复图片 ================= */
@@ -1723,13 +1950,38 @@
     if (tb) tb.classList.add('hidden');
   }
 
-  function renderInlineCanvas(note) {
+  function isNoteCanvasCollapsed(noteId) {
+    var ids = Store.state.ui && Store.state.ui.collapsedCanvases;
+    return Array.isArray(ids) && ids.includes(noteId);
+  }
+
+  function setNoteCanvasCollapsed(noteId, collapsed) {
+    var ui = Store.state.ui || (Store.state.ui = {});
+    var ids = new Set(Array.isArray(ui.collapsedCanvases) ? ui.collapsedCanvases : []);
+    if (collapsed) ids.add(noteId);
+    else ids.delete(noteId);
+    ui.collapsedCanvases = Array.from(ids);
+    Store.saveNow();
+  }
+
+  function renderInlineCanvas(note, preserveView) {
     var wrap = $('note-canvas-inline');
     destroyInline();
-    if (!note || !note.canvas) { wrap.classList.add('hidden'); return; }
+    if (!note || !note.canvas) {
+      wrap.classList.add('hidden');
+      renderCanvasImportProgress();
+      return;
+    }
+    var collapsed = isNoteCanvasCollapsed(note.id);
+    wrap.classList.toggle('is-collapsed', collapsed);
+    var toggle = wrap.querySelector('[data-ic="toggle"]');
+    toggle.textContent = collapsed ? '展开画布' : '收起';
+    toggle.setAttribute('aria-expanded', String(!collapsed));
     wrap.classList.remove('hidden');
-    var generation = inlineRender;
+    renderCanvasImportProgress();
     syncNoteCanvasImages(note);
+    if (collapsed) return;
+    var generation = inlineRender;
 
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
@@ -1740,7 +1992,7 @@
           editable: true,
           onChange: function (d) { storeNoteCanvas(note, d, true); },
           onViewChange: function (d) { storeNoteCanvas(note, d); },
-          onOpenImage: function (imgId) { viewImage(Store.getImage(imgId)); },
+          onOpenImage: function (nodeId) { viewCanvasImage(App.inlineBoard, nodeId); },
           onSelectionChange: function (sid) {
             $('ic-toolbar').classList.toggle('hidden', !sid);
             var n = sid && App.inlineBoard ? App.inlineBoard.getNode(sid) : null;
@@ -1757,7 +2009,7 @@
           var r = host.getBoundingClientRect();
           App.inlineBoard.view = { x: r.width / 2, y: r.height / 2, scale: 1 };
           App.inlineBoard._applyView();
-        } else if (!hasView || !contentFits(App.inlineBoard, host) || App.inlineBoard.view.scale < 0.35) {
+        } else if (!hasView || !preserveView && (!contentFits(App.inlineBoard, host) || App.inlineBoard.view.scale < 0.35)) {
           App.inlineBoard.fitView();
         }
       });
@@ -1770,6 +2022,7 @@
     if (ctx.mode === 'note' && !note) return;
     App.ctx = ctx;
     $('sheet-canvas').classList.remove('hidden');
+    renderCanvasImportProgress();
     pushLayer('canvas', function () { closeCanvas(); });
 
     var title = '', data = null;
@@ -1783,6 +2036,7 @@
       data = { nodes: b.nodes, edges: b.edges, view: b.view };
     }
     $('canvas-title').textContent = title;
+    $('canvas-minimize').classList.toggle('hidden', !note || App.noteId !== note.id);
     $('dock-add-note').classList.toggle('hidden', ctx.mode !== 'board');
 
     requestAnimationFrame(function () {
@@ -1799,7 +2053,7 @@
               openNote(noteId);
             }
           },
-          onOpenImage: function (imageId) { viewImage(Store.getImage(imageId)); },
+          onOpenImage: function (nodeId) { viewCanvasImage(App.board, nodeId); },
           onSelectionChange: function (id) {
             $('node-toolbar').classList.toggle('hidden', !id);
             var n = id && App.board ? App.board.getNode(id) : null;
@@ -1893,6 +2147,7 @@
     $('sheet-canvas').classList.add('hidden');
     $('node-toolbar').classList.add('hidden');
     App.ctx = null;
+    renderCanvasImportProgress();
     renderAll();
     // 从笔记里打开的画布：退回去时把笔记页恢复出来（不再压入新层级）
     if (wasNote && nid) {
@@ -1925,7 +2180,7 @@
 
   async function canvasImageNodes(ids) {
     return Promise.all(ids.map(async function (id) {
-      var size = await imgSize(Store.getImage(id));
+      var size = Store.imageSize(id) || await imgSize(Store.getImage(id));
       var scale = Math.min(250 / size.w, 200 / size.h);
       return { id: Store.uid('nd_'), type: 'image', imageId: id,
         w: Math.max(56, Math.round(size.w * scale)), h: Math.max(36, Math.round(size.h * scale)) };
@@ -1986,19 +2241,21 @@
   }
 
   async function addImagesToCanvas(ctx, ids) {
-    if (!ids.length) return;
+    if (!ids.length) return false;
     var added = await canvasImageNodes(ids);
     if (ctx.mode === 'note') {
       var note = Store.getNote(ctx.noteId);
-      if (note) addNoteCanvasImages(note, added);
+      if (!note || !note.canvas) return false;
+      addNoteCanvasImages(note, added);
     } else {
       var board = Store.getBoard(ctx.boardId);
-      if (!board) return;
+      if (!board) return false;
       board.nodes = placeCanvasImageNodes(board.nodes || [], added);
       board.updatedAt = Date.now();
       Store.save();
-      if (App.ctx === ctx) refreshCanvasImages(App.board, board.nodes, added);
+      if (App.ctx && App.ctx.boardId === ctx.boardId) refreshCanvasImages(App.board, board.nodes, added);
     }
+    return true;
   }
 
   /* ================= AI 问答（DeepSeek） ================= */
@@ -2124,7 +2381,7 @@
     if (!row) return;
     clear(row);
     var imgs = App.aiImgs || [];
-    row.classList.toggle('hidden', !imgs.length);
+    row.classList.toggle('hidden', !imgs.length && !hasPendingAIImages());
     imgs.forEach(function (iid, idx) {
       var wrap = document.createElement('div');
       wrap.className = 'ai-attach-item';
@@ -2141,6 +2398,7 @@
       wrap.appendChild(x);
       row.appendChild(wrap);
     });
+    imageImports.forEach(function (job) { if (job.request.ai) row.appendChild(job.node); });
   }
   function appendTyping(settings) {
     var log = $('ai-log');
@@ -2157,13 +2415,13 @@
 
   function updateAISend() {
     var btn = $('ai-send');
-    if (btn) btn.disabled = AI.busy;
+    if (btn) btn.disabled = AI.busy || hasPendingAIImages();
     $('ai-use-provider').disabled = AI.busy;
   }
 
   async function aiSend() {
     var ta = $('ai-text');
-    if (!ta || AI.busy) return;
+    if (!ta || AI.busy || hasPendingAIImages()) return;
     var q = ta.value.trim();
     if (!q) return;
     var config = AI.config();
@@ -2751,39 +3009,195 @@
     });
   }
 
-  async function processImageFiles(files) {
-    if (!files || !files.length) return [];
-    UI.toast('处理图片中…', 5000);
-    var added = [];
-    for (var i = 0; i < files.length; i++) {
-      try {
-        var id = await Store.addImage(files[i]);
-        added.push(id);
-      } catch (err) { console.error(err); }
-    }
-    return added;
+  var imageImports = new Set();
+  var imageImportCommits = new Map();
+  var imageFileQueue = [];
+  var imageWorkers = 0;
+
+  // 三个并行任务供各入口共享，避免多选大图时同时解码太多原图。
+  function queueImageFile(file) {
+    return new Promise(function (resolve) {
+      imageFileQueue.push({ file: file, resolve: resolve });
+      if (imageWorkers < 3) processQueuedImages();
+    });
   }
 
-  /* 相册 / 拍照 两个入口共用这套处理 */
+  async function processQueuedImages() {
+    imageWorkers++;
+    try {
+      while (imageFileQueue.length) {
+        var item = imageFileQueue.shift();
+        var id = null;
+        try { id = await Store.addImage(item.file); }
+        catch (error) { console.warn('图片读取失败', error); }
+        item.resolve(id);
+      }
+    } finally {
+      imageWorkers--;
+    }
+  }
+
+  function hasPendingAIImages() {
+    return Array.from(imageImports).some(function (job) { return job.request.ai; });
+  }
+
+  function renderNoteImportProgress(noteId) {
+    var host = $('note-blocks');
+    imageImports.forEach(function (job) {
+      if (job.request.noteId !== noteId || host.contains(job.node)) return;
+      var target = job.request.target;
+      var editor = target && Array.from(host.children).find(function (el) {
+        return el.dataset.bid === target.block.id;
+      });
+      if (editor) editor.after(job.node);
+      else host.insertBefore(job.node, host.querySelector('.note-add-text'));
+    });
+  }
+
+  function renderCanvasImportProgress() {
+    var full = $('sheet-canvas'), inline = $('note-canvas-inline');
+    imageImports.forEach(function (job) {
+      var canvas = job.request.canvas;
+      if (!canvas) return;
+      var ctx = App.ctx;
+      if (!full.classList.contains('hidden') && ctx && ctx.mode === canvas.mode &&
+          ctx.noteId === canvas.noteId && ctx.boardId === canvas.boardId) {
+        full.insertBefore(job.node, $('canvas-host'));
+      } else if (canvas.mode === 'note' && App.noteId === canvas.noteId &&
+          !inline.classList.contains('hidden')) {
+        inline.insertBefore(job.node, $('ic-host'));
+      } else {
+        job.node.remove();
+      }
+    });
+  }
+
+  function startImageImport(files, request) {
+    var localTiles = !request.canvas && !request.ai;
+    var node = document.createElement('div');
+    node.className = 'img-import' + (localTiles ? '' : ' img-import-compact');
+    var status = document.createElement('div');
+    status.className = 'img-import-status';
+    status.setAttribute('role', 'status');
+    var label = document.createElement('span');
+    label.textContent = '正在加入图片';
+    var count = document.createElement('span');
+    count.className = 'img-import-count';
+    count.setAttribute('aria-hidden', 'true');
+    count.textContent = '0 / ' + files.length;
+    status.append(label, count);
+    node.appendChild(status);
+
+    var slots = [];
+    if (localTiles) {
+      var grid = document.createElement('div');
+      grid.className = 'img-import-grid';
+      for (var i = 0; i < Math.min(8, files.length); i++) {
+        var tile = document.createElement('div');
+        tile.className = 'img-import-tile';
+        slots.push(tile);
+        grid.appendChild(tile);
+      }
+      grid.setAttribute('aria-hidden', 'true');
+      node.appendChild(grid);
+    }
+    var key = request.noteId ? 'note:' + request.noteId : request.canvas
+      ? 'canvas:' + (request.canvas.noteId || request.canvas.boardId) : request.ai ? 'ai' : 'new-note';
+    var job = {
+      request: request, node: node, done: 0, total: files.length, count: count, slots: slots,
+      key: key, previous: imageImportCommits.get(key)
+    };
+    job.completion = new Promise(function (resolve) { job.finish = resolve; });
+    imageImportCommits.set(key, job.completion);
+    imageImports.add(job);
+    if (request.ai) {
+      renderAiAttach();
+      updateAISend();
+    } else if (request.canvas) {
+      renderCanvasImportProgress();
+    } else if (request.noteId === App.noteId && !$('sheet-note').classList.contains('hidden')) {
+      renderNoteImportProgress(request.noteId);
+      if (!request.target) node.scrollIntoView({ block: 'nearest' });
+    } else if (request.newNote) {
+      $('note-list').prepend(node);
+    }
+    return job;
+  }
+
+  function markImageImported(job, index, id) {
+    job.count.textContent = ++job.done + ' / ' + job.total;
+    var tile = job.slots[index];
+    if (!tile) return;
+    tile.classList.add('img-import-complete');
+    if (id) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      img.draggable = false;
+      img.src = Store.getImage(id);
+      tile.appendChild(img);
+    } else {
+      tile.textContent = '读取失败';
+    }
+  }
+
+  /* 相册 / 拍照 / 外部拖放共用，按选择顺序保存。 */
   async function onFilesPicked(files, request) {
     if (!files.length || !request) return;
-    var ids = await processImageFiles(files);
-    if (!ids.length) { UI.toast('无法读取图片，请选择可打开的 PNG、JPEG 或 WebP 文件', 3200); return; }
-    var failed = files.length - ids.length;
-    var result = '已添加 ' + ids.length + ' 张';
-    if (request.ai) {
-      App.aiImgs = (App.aiImgs || []).concat(ids);
-      renderAiAttach();
-      result += '，发送时会一起给 AI';
-    } else if (request.canvas) {
-      await addImagesToCanvas(request.canvas, ids);
-      await Store.saveNow();
-      result += '到画布';
-    } else if (request.noteId) {
-      await appendImagesToNote(request.noteId, ids);
-      await Store.saveNow();
+    if (request.noteId && request.target === undefined) request.target = imageInsertTarget(request.noteId);
+    if (files.length !== 1) request.target = null;
+    var job = startImageImport(files, request);
+    try {
+      var results = await Promise.all(files.map(function (file, index) {
+        return queueImageFile(file).then(function (id) {
+          markImageImported(job, index, id);
+          return id;
+        });
+      }));
+      await job.previous;
+      var ids = results.filter(Boolean);
+      if (!ids.length) {
+        UI.toast('无法读取图片，请选择可打开的 PNG、JPEG 或 WebP 文件', 3200);
+        return;
+      }
+      var failed = files.length - ids.length;
+      var result = '已添加 ' + ids.length + ' 张';
+      if (request.ai) {
+        App.aiImgs = (App.aiImgs || []).concat(ids);
+        result += '，发送时会一起给 AI';
+      } else if (request.canvas) {
+        if (!await addImagesToCanvas(request.canvas, ids)) {
+          UI.toast('该画布已删除，图片未添加');
+          return;
+        }
+        await Store.saveNow();
+        result += '到画布';
+      } else if (request.noteId) {
+        if (!await appendImagesToNote(request.noteId, ids, request.target)) {
+          UI.toast('该笔记已删除，图片未添加');
+          return;
+        }
+        await Store.saveNow();
+      } else if (request.newNote) {
+        Store.createNote({ text: '', imageIds: ids });
+        await Store.saveNow();
+        renderAll();
+        result = '已新建笔记，含 ' + ids.length + ' 张图';
+      }
+      UI.toast(result + (failed ? '，' + failed + ' 张读取失败' : ''), failed ? 3200 : 1600);
+    } catch (error) {
+      console.error(error);
+      UI.toast('图片保存失败，请重试', 3200);
+    } finally {
+      imageImports.delete(job);
+      if (imageImportCommits.get(job.key) === job.completion) imageImportCommits.delete(job.key);
+      job.finish();
+      job.node.remove();
+      if (request.ai) {
+        renderAiAttach();
+        updateAISend();
+      }
     }
-    UI.toast(result + (failed ? '，' + failed + ' 张读取失败' : ''), failed ? 3200 : 1600);
   }
 
   function bindFileInputs() {
@@ -2824,11 +3238,7 @@
         ? { canvas: { mode: 'note', noteId: App.noteId } } : { noteId: App.noteId };
       await onFilesPicked(files, request);
     } else {
-      var a3 = await processImageFiles(files);
-      if (!a3.length) { UI.toast('未能添加图片'); return; }
-      Store.createNote({ text: '', imageIds: a3 });
-      renderAll();
-      UI.toast('已新建一条笔记，含 ' + a3.length + ' 张图');
+      await onFilesPicked(files, { newNote: true });
     }
   });
 
@@ -2925,6 +3335,7 @@
       if (!note) return;
       if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
       ensureNoteCanvas(note);
+      setNoteCanvasCollapsed(note.id, false);
       openNote(note.id);
       setTimeout(function () {
         var el = $('note-canvas-inline');
@@ -2940,6 +3351,14 @@
       var btn = e.target.closest('.ic-btn');
       if (!btn) return;
       var act = btn.dataset.ic;
+      if (act === 'toggle') {
+        var note = Store.getNote(App.noteId);
+        if (note && note.canvas) {
+          setNoteCanvasCollapsed(note.id, !isNoteCanvasCollapsed(note.id));
+          renderInlineCanvas(note, true);
+        }
+        return;
+      }
       if (act === 'full') { enterNoteCanvas(); return; }
       if (!App.inlineBoard) return;
       if (act === 'text') {
@@ -2959,8 +3378,7 @@
       var id = App.inlineBoard.selectedId;
       if (!id) return;
       if (btn.dataset.icact === 'view') {
-        var vn = App.inlineBoard.getNode(id);
-        if (vn && vn.type === 'image') viewImage(Store.getImage(vn.imageId));
+        viewCanvasImage(App.inlineBoard, id);
       }
       else if (btn.dataset.icact === 'edit') App.inlineBoard.startEdit(id);
       else if (btn.dataset.icact === 'del') App.inlineBoard.removeNode(id);
@@ -2969,6 +3387,12 @@
     // 画布
     $('canvas-back').addEventListener('click', function () {
       if (App.board && App.board.linkingFrom) { App.board.cancelLink(); return; }
+      goBack();
+    });
+
+    $('canvas-minimize').addEventListener('click', function () {
+      if (!App.ctx || App.ctx.mode !== 'note' || App.noteId !== App.ctx.noteId) return;
+      setNoteCanvasCollapsed(App.ctx.noteId, true);
       goBack();
     });
 
@@ -3027,8 +3451,7 @@
       if (!id) return;
       var act = btn.dataset.act;
       if (act === 'view') {
-        var vn = App.board.getNode(id);
-        if (vn && vn.type === 'image') viewImage(Store.getImage(vn.imageId));
+        viewCanvasImage(App.board, id);
       }
       else if (act === 'link') { App.board.beginLink(id); UI.toast('再点另一个卡片完成连线'); }
       else if (act === 'edit') App.board.startEdit(id);

@@ -8,6 +8,7 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -16,6 +17,9 @@ import android.os.Bundle;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
@@ -38,6 +42,7 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
     private Uri cameraOutput;
+    private boolean viewerImmersive;
     private final AtomicBoolean openTodos = new AtomicBoolean();
     private static WeakReference<MainActivity> foreground = new WeakReference<>(null);
 
@@ -76,11 +81,54 @@ public class MainActivity extends Activity {
             s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         }
         web.setBackgroundColor(Color.WHITE);
-        web.setWebViewClient(new RuibuWebClient(PORT));
-        if (ownServer) web.addJavascriptInterface(new ReminderBridge(this), "RuibuReminders");
+        web.setWebViewClient(new RuibuWebClient(PORT, () -> setViewerImmersive(false)));
+        if (ownServer) {
+            web.addJavascriptInterface(new ReminderBridge(this), "RuibuReminders");
+            web.addJavascriptInterface(new ViewerBridge(this), "RuibuViewer");
+        }
         web.setWebChromeClient(new MindChromeClient(this));
         setContentView(web);
         web.loadUrl(START_PAGE);
+    }
+
+    public static final class ViewerBridge {
+        private final MainActivity activity;
+
+        ViewerBridge(MainActivity activity) { this.activity = activity; }
+
+        @JavascriptInterface public void setImmersive(boolean immersive) {
+            activity.runOnUiThread(() -> activity.setViewerImmersive(immersive));
+        }
+    }
+
+    private void setViewerImmersive(boolean requested) {
+        boolean immersive = requested && !isFinishing()
+                && getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+        if (viewerImmersive == immersive) return;
+        viewerImmersive = immersive;
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                int bars = WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars();
+                controller.setSystemBarsBehavior(immersive
+                        ? WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                        : WindowInsetsController.BEHAVIOR_DEFAULT);
+                if (immersive) controller.hide(bars);
+                else controller.show(bars);
+                return;
+            }
+        }
+        int flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+        if (immersive) {
+            flags |= View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
+        }
+        getWindow().getDecorView().setSystemUiVisibility(flags);
+    }
+
+    @Override public void onConfigurationChanged(Configuration config) {
+        super.onConfigurationChanged(config);
+        if (config.orientation != Configuration.ORIENTATION_LANDSCAPE) setViewerImmersive(false);
     }
 
     @Override protected void onResume() {
