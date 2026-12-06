@@ -36,6 +36,7 @@
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
     <symbol id="i-hash" viewBox="0 0 24 24"><path d="M9 4 7.5 20M16.5 4 15 20M4.5 9h15M4 15h15"/></symbol>
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="8.8" cy="9.8" r="1.6"/><path d="m4 17 5-4.6 3.4 3 3-2.6 4.6 4.2"/></symbol>
+    <symbol id="i-insert-after" viewBox="0 0 24 24"><path d="M4.5 5h15M4.5 19h15M9 12h6m-3-3v6"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12h14M13 6.5l5.5 5.5L13 17.5"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3.5v4M16 3.5v4"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
@@ -325,11 +326,12 @@
     </div>
   </div>
 
-  <!-- 编辑工具条：井号 / 相册 / 拍照 / 粗体 / 列表 / 更多 -->
+  <!-- 笔记编辑工具条 -->
   <div class="editor-bar" id="editor-bar">
     <button class="ed-btn" data-ed="tag" title="标签"><svg class="ico"><use href="#i-hash"/></svg></button>
     <button class="ed-btn" data-ed="album" title="从相册选图"><svg class="ico"><use href="#i-image"/></svg></button>
     <button class="ed-btn" data-ed="camera" title="拍照"><svg class="ico"><use href="#i-camera"/></svg></button>
+    <button type="button" class="ed-btn ed-insert hidden" id="note-insert-after" data-ed="insert-after" title="在图片后插入文字或空行" aria-label="在图片后插入文字或空行" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-insert-after"/></svg><span>插入</span></button>
     <button class="ed-btn" data-ed="more" title="更多"><svg class="ico"><use href="#i-more"/></svg></button>
   </div>
   <div class="image-drop-bin" id="image-drop-bin" hidden>
