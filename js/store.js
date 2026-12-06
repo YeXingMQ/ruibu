@@ -6,6 +6,7 @@
 
   var STATE_KEY = 'state';
   var imgCache = Object.create(null);   // imageId -> dataURL
+  var imgSizes = new Map();              // 最近导入的图片尺寸，供画布直接使用
   var saveTimer = null;
   var changeCbs = [];
 
@@ -71,7 +72,7 @@
   }
 
   /** 普通照片限制长边。长截图保留原图，便于在预览里读清文字。 */
-  async function compressImage(file, maxDim) {
+  async function prepareImage(file, maxDim) {
     maxDim = maxDim || 1600;
     var blob = await imageBlob(file);
     var url = URL.createObjectURL(blob);
@@ -80,8 +81,9 @@
       var w = img.naturalWidth, h = img.naturalHeight;
       if (!w || !h) throw new Error('Invalid image dimensions');
       var ratio = Math.max(w, h) / Math.min(w, h);
-      if (ratio >= 3 || blob.size < 420 * 1024 && blob.type !== 'image/jpeg') {
-        return await readFileAsDataURL(blob);
+      if (ratio >= 3 || blob.size < 420 * 1024 &&
+          (Math.max(w, h) <= maxDim || blob.type !== 'image/jpeg')) {
+        return { src: await readFileAsDataURL(blob), w: w, h: h };
       }
 
       var scale = Math.min(1, maxDim / Math.max(w, h));
@@ -94,18 +96,24 @@
       ctx.drawImage(img, 0, 0, cv.width, cv.height);
 
       var encoded = await new Promise(function (resolve) { cv.toBlob(resolve, 'image/jpeg', 0.84); });
-      return await readFileAsDataURL(encoded && encoded.size < blob.size ? encoded : blob);
+      if (encoded && encoded.size < blob.size) {
+        return { src: await readFileAsDataURL(encoded), w: cv.width, h: cv.height };
+      }
+      return { src: await readFileAsDataURL(blob), w: w, h: h };
     } finally {
       URL.revokeObjectURL(url);
     }
   }
 
+  async function compressImage(file, maxDim) { return (await prepareImage(file, maxDim)).src; }
+
   /** 新增图片，返回 imageId */
   async function addImage(file) {
-    var dataUrl = await compressImage(file);
+    var prepared = await prepareImage(file);
     var id = uid('img_');
-    await DB.set('images', id, dataUrl);
-    imgCache[id] = dataUrl;
+    await DB.set('images', id, prepared.src);
+    imgCache[id] = prepared.src;
+    imgSizes.set(id, { w: prepared.w, h: prepared.h });
     return id;
   }
 
@@ -629,6 +637,7 @@
     await DB.clear('kv');
     await DB.clear('images');
     imgCache = Object.create(null);
+    imgSizes.clear();
     state = { version: 1, notes: [], boards: [], todos: [], tomb: tomb, ui: { lastTab: 'notes' } };
     await saveNow();
     scheduleSave();   // 通知同步模块把删除推给服务端
@@ -645,6 +654,7 @@
 
     addImage: addImage,
     getImage: getImage,
+    imageSize: function (id) { return imgSizes.get(id); },
     compressImage: compressImage,
     readFileAsDataURL: readFileAsDataURL,
 

@@ -2,16 +2,25 @@ package app.mindnote;
 
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
-/** Keep the WebView that contains the native reminder bridge on RUIBU's own origin. */
+/** Keep the WebView that contains native bridges on RUIBU's own origin. */
 final class RuibuWebClient extends WebViewClient {
     private final int port;
+    private final Runnable onPageStart;
 
-    RuibuWebClient(int port) { this.port = port; }
+    RuibuWebClient(int port, Runnable onPageStart) {
+        this.port = port;
+        this.onPageStart = onPageStart;
+    }
+
+    @Override public void onPageStarted(WebView view, String url, Bitmap favicon) {
+        onPageStart.run();
+    }
 
     @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
         Uri uri = request.getUrl();

@@ -665,7 +665,7 @@
           && Math.hypot(lastImageTap.x - event.clientX, lastImageTap.y - event.clientY) <= 28
           && self.opts.onOpenImage) {
         lastImageTap = null;
-        self.opts.onOpenImage(node.imageId);
+        self.opts.onOpenImage(node.id);
         return;
       }
       lastImageTap = { id: node.id, time: now, x: event.clientX, y: event.clientY };

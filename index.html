@@ -101,7 +101,7 @@
       </div>
       <div id="side-tag-list"></div>
     </div>
-<div class="side-foot" id="side-foot"></div>
+    <div class="side-foot" id="side-foot"></div>
   </aside>
   <div id="side-overlay" class="hidden"></div>
 
@@ -299,11 +299,12 @@
       <!-- 内嵌画布：创建后直接显示在笔记下方 -->
       <div class="inline-canvas hidden" id="note-canvas-inline">
         <div class="ic-head">
-          <span class="ic-title">画布 · 拖动图片摆位，从圆点拖出箭头</span>
+          <span class="ic-title">笔记画布</span>
           <div class="ic-tools">
             <button class="ic-btn" data-ic="text">文字</button>
             <button class="ic-btn" data-ic="image">图片</button>
             <button class="ic-btn" data-ic="fit">居中</button>
+            <button type="button" class="ic-btn" data-ic="toggle" aria-controls="ic-host" aria-expanded="true">收起</button>
             <button class="ic-btn primary" data-ic="full">全屏</button>
           </div>
         </div>
@@ -343,6 +344,7 @@
     <button class="icon-btn" id="canvas-back"><svg class="ico"><use href="#i-back"/></svg></button>
     <div class="topbar-title" id="canvas-title">画布</div>
     <div class="topbar-right">
+      <button type="button" class="icon-btn hidden" id="canvas-minimize" title="最小化画布" aria-label="最小化画布"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 16h14"/></svg></button>
       <button class="icon-btn" id="canvas-fit" title="适应屏幕"><svg class="ico"><use href="#i-fit"/></svg></button>
       <button class="icon-btn" id="canvas-menu" title="更多"><svg class="ico"><use href="#i-more"/></svg></button>
     </div>
@@ -364,8 +366,9 @@
     <button data-act="center">居中</button>
   </div>
 
-  <div class="canvas-toast hidden" id="canvas-toast"></div>
 </section>
+
+<div class="canvas-toast hidden" id="canvas-toast" role="status"></div>
 
 <!-- ============ 通用弹层 ============ -->
 <div class="modal-mask hidden" id="modal-mask">
