@@ -4,7 +4,7 @@
 
 **记下材料 → 问清疑点 → 摘录答案 → 用画布梳理关系。**
 
-[下载 Android APK 和 Windows 版](https://github.com/Yexingmaniqong/ruibu/releases/latest)
+[下载 Android APK 和 Windows 版](https://github.com/YeXingMQ/ruibu/releases/latest)
 
 ## 从一条高数笔记开始
 
