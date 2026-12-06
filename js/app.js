@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.0.8';
+  var BUILD = '1.0.9';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -443,10 +443,9 @@
     mask.setAttribute('aria-label', '查看图片');
     var stage = document.createElement('div');
     stage.className = 'iv-stage';
-    var img = document.createElement('img');
-    img.alt = '图片预览';
-    img.draggable = false;
-    stage.appendChild(img);
+    var track = document.createElement('div');
+    track.className = 'iv-track';
+    stage.appendChild(track);
 
     var controls = document.createElement('div');
     controls.className = 'iv-controls';
@@ -459,14 +458,18 @@
     close.className = 'iv-close';
     close.innerHTML = '<svg class="ico"><use href="#i-close"/></svg>';
 
-    var scale = 1, x = 0, y = 0, slideX = 0, slideY = 0;
-    var width = 0, height = 0, insetY = 0;
-    var longScreenshot = false;
+    var scale = 1, x = 0, y = 0;
+    var stageWidth = 0, stageHeight = 0, insetY = 0, insetX = 0;
     var landscape;
+    var lifecycle = new AbortController();
+    var reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
     var pointers = new Map();
+    var pages = new Map();
+    var neighbors = new Map();
+    var active, adjacent, adjacentDirection, motion, pending;
+    var offsetX = 0, offsetY = 0;
     var gesture = null;
     var backdropTap = false;
-    var lifecycle = new AbortController();
 
     function button(host, label, text, action) {
       var btn = document.createElement('button');
@@ -478,10 +481,14 @@
       host.appendChild(btn);
       return btn;
     }
-    var zoomOut = button(controls, '缩小', '−', function () { zoom(scale / 1.4); render(); });
-    var reset = button(controls, '恢复适应屏幕', '100%', function () { resetView(); render(); });
+    var zoomOut = button(controls, '缩小', '−', function () { adjustZoom(scale / 1.4); });
+    var reset = button(controls, '恢复适应屏幕', '100%', function () {
+      stopMotion();
+      resetView();
+      renderView();
+    });
     reset.className = 'iv-zoom-level';
-    var zoomIn = button(controls, '放大', '+', function () { zoom(scale * 1.4); render(); });
+    var zoomIn = button(controls, '放大', '+', function () { adjustZoom(scale * 1.4); });
 
     var directions = [
       { key: 'ArrowLeft', x: -1, y: 0, symbol: '←', label: spatial ? '查看左侧图片' : '上一张图片' },
@@ -502,7 +509,6 @@
 
     function destination(dir) {
       if (!spatial) return photos[index + dir.x] ? index + dir.x : -1;
-
       var origin = photos[index];
       var best = -1, score = Infinity;
       photos.forEach(function (photo, next) {
@@ -516,39 +522,104 @@
       return best;
     }
 
-    function navigate(dir) {
-      var next = destination(dir);
-      if (next !== -1) showPhoto(next);
+    function pageFor(at) {
+      if (pages.has(at)) return pages.get(at);
+      var el = document.createElement('div');
+      el.className = 'iv-page';
+      el.setAttribute('aria-hidden', 'true');
+      var img = document.createElement('img');
+      img.alt = '';
+      img.draggable = false;
+      img.decoding = 'async';
+      el.appendChild(img);
+      var page = { index: at, el: el, img: img, width: 0, height: 0 };
+      pages.set(at, page);
+      img.addEventListener('error', function () {
+        if (lifecycle.signal.aborted || pages.get(at) !== page) return;
+        page.ready = true;
+        el.classList.add('iv-page-error');
+        if (pending && pending.page === page) continueNavigation();
+      }, { once: true });
+      img.addEventListener('load', function () {
+        page.loaded = true;
+        page.long = img.naturalHeight > img.naturalWidth * 3;
+        // 原始长截图远大于普通照片，只有滑到它的方向时才要求完整解码。
+        var large = img.naturalHeight * img.naturalWidth > 6000000;
+        if (!large || page.demanded || page === active) decodePage(page);
+      }, { once: true });
+      img.src = photos[at].src;
+      return page;
     }
 
-    function showPhoto(next) {
-      index = next;
-      width = height = 0;
-      longScreenshot = false;
+    function decodePage(page) {
+      page.demanded = true;
+      if (!page.loaded || page.decoding || page.ready) return;
+      page.decoding = true;
+      function ready() {
+        if (lifecycle.signal.aborted || pages.get(page.index) !== page || !page.img.naturalWidth) return;
+        page.ready = true;
+        fitPage(page);
+        page.el.classList.add('iv-page-ready');
+        if (page === active) {
+          resetView();
+          renderView();
+        } else if (pending && pending.page === page) {
+          continueNavigation();
+        } else if (gesture && gesture.mode === 'page') {
+          dragPage(gesture.distance);
+        }
+      }
+      if (page.img.decode) page.img.decode().then(ready, ready);
+      else ready();
+    }
+
+    function displayPage(at) {
+      if (active) {
+        active.el.remove();
+        active.el.setAttribute('aria-hidden', 'true');
+      }
+      clearAdjacent();
+      index = at;
+      active = pageFor(at);
+      decodePage(active);
+      active.el.style.transform = '';
+      active.el.setAttribute('aria-hidden', 'false');
+      active.img.alt = spatial ? '画布图片预览' : '第 ' + (at + 1) + ' 张图片';
+      track.prepend(active.el);
+      translateTrack(0, 0);
       resetView();
-      img.classList.add('iv-loading');
-      img.src = photos[index].src;
-      position.textContent = (index + 1) + ' / ' + photos.length;
-      img.alt = spatial ? '画布图片预览' : '第 ' + (index + 1) + ' 张图片';
+      renderView();
+      position.textContent = (at + 1) + ' / ' + photos.length;
+
+      var retained = new Set([at]);
       directions.forEach(function (dir) {
-        if (dir.button) dir.button.disabled = destination(dir) === -1;
+        var next = destination(dir);
+        neighbors.set(dir, next);
+        if (dir.button) dir.button.disabled = next === -1;
+        if (next !== -1) retained.add(next);
       });
-      if (img.complete && img.naturalWidth) imageLoaded();
-      else render();
+      pages.forEach(function (page, id) {
+        if (!retained.has(id)) {
+          pages.delete(id);
+          page.img.removeAttribute('src');
+        }
+      });
+      retained.forEach(pageFor);
     }
 
     function panBounds() {
+      if (!active) return { x: 0, y: 0 };
       return {
-        x: Math.max(0, (width * scale - stage.clientWidth) / 2),
-        y: Math.max(0, (height * scale - stage.clientHeight) / 2 + (longScreenshot ? insetY : 0))
+        x: Math.max(0, (active.width * scale - stageWidth) / 2),
+        y: Math.max(0, (active.height * scale - stageHeight) / 2 + (active.long ? insetY : 0))
       };
     }
 
-    function render() {
+    function renderView() {
       var bounds = panBounds();
       x = Math.max(-bounds.x, Math.min(bounds.x, x));
       y = Math.max(-bounds.y, Math.min(bounds.y, y));
-      img.style.transform = 'translate3d(' + (x + slideX) + 'px,' + (y + slideY) + 'px,0) scale(' + scale + ')';
+      if (active) active.img.style.transform = translate(x, y) + ' scale(' + scale + ')';
       reset.textContent = Math.round(scale * 100) + '%';
       zoomOut.disabled = scale <= 1;
       zoomIn.disabled = scale >= 6;
@@ -557,126 +628,267 @@
 
     function resetView() {
       scale = 1;
-      slideX = slideY = x = 0;
-      y = longScreenshot ? panBounds().y : 0;
+      x = 0;
+      y = active && active.long ? panBounds().y : 0;
     }
 
     function setImmersive(value) {
       if (window.RuibuViewer && RuibuViewer.setImmersive) RuibuViewer.setImmersive(value);
     }
 
-    function fitImage(resetOrientation) {
-      var newLandscape = stage.clientWidth > stage.clientHeight;
-      var turned = newLandscape !== landscape;
-      if (turned) {
-        landscape = newLandscape;
-        setImmersive(landscape);
-      }
-      if (!img.naturalWidth) return;
-      var style = getComputedStyle(stage);
-      var w = stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      var h = stage.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      insetY = parseFloat(style.paddingTop);
-      // 长截图按宽度显示，从顶部往下读。普通图按可用区域完整缩放。
-      var ratio = longScreenshot ? Math.min(1, w / img.naturalWidth) :
-        Math.min(w / img.naturalWidth, h / img.naturalHeight);
-      width = img.naturalWidth * ratio;
-      height = img.naturalHeight * ratio;
-      img.style.width = width + 'px';
-      img.style.height = height + 'px';
-      if (turned || resetOrientation) resetView();
-      render();
+    function fitPage(page) {
+      if (!page.ready || !page.img.naturalWidth) return;
+      var w = stageWidth - insetX * 2, h = stageHeight - insetY * 2;
+      var ratio = page.long ? Math.min(1, w / page.img.naturalWidth) :
+        Math.min(w / page.img.naturalWidth, h / page.img.naturalHeight);
+      ratio = Math.max(0, ratio);
+      page.width = page.img.naturalWidth * ratio;
+      page.height = page.img.naturalHeight * ratio;
+      page.img.style.width = page.width + 'px';
+      page.img.style.height = page.height + 'px';
+      page.img.style.transform = translate(0, page.long ? Math.max(0, (page.height - stageHeight) / 2 + insetY) : 0);
     }
 
-    function imageLoaded() {
-      if (!img.naturalWidth) return;
-      longScreenshot = img.naturalHeight > img.naturalWidth * 3;
-      img.classList.remove('iv-loading');
-      fitImage(true);
+    function measure() {
+      stopMotion();
+      pending = null;
+      gesture = null;
+      stageWidth = stage.clientWidth;
+      stageHeight = stage.clientHeight;
+      var style = getComputedStyle(stage);
+      insetX = parseFloat(style.paddingLeft);
+      insetY = parseFloat(style.paddingTop);
+      var turned = (stageWidth > stageHeight) !== landscape;
+      if (turned) {
+        landscape = stageWidth > stageHeight;
+        setImmersive(landscape);
+      }
+      pages.forEach(fitPage);
+      if (turned) resetView();
+      renderView();
+    }
+
+    function translate(dx, dy) {
+      return 'translate3d(' + dx + 'px,' + dy + 'px,0)';
+    }
+
+    function translateTrack(dx, dy) {
+      offsetX = dx;
+      offsetY = dy;
+      track.style.transform = translate(dx, dy);
+    }
+
+    function pageStep(dir) {
+      return (dir.x ? stageWidth : stageHeight) + 12;
+    }
+
+    function clearAdjacent() {
+      if (!adjacent) return;
+      adjacent.el.remove();
+      adjacent = null;
+      adjacentDirection = null;
+    }
+
+    function placeAdjacent(page, dir) {
+      if (page === adjacent && dir === adjacentDirection) return;
+      if (page !== adjacent) {
+        clearAdjacent();
+        adjacent = page;
+        track.appendChild(page.el);
+      }
+      adjacentDirection = dir;
+      // 这一页可能刚在另一侧显示过。每次作为邻页时恢复为适应屏幕。
+      var step = pageStep(dir);
+      page.el.style.transform = translate(dir.x * step, dir.y * step);
+      var top = page.long ? Math.max(0, (page.height - stageHeight) / 2 + insetY) : 0;
+      page.img.style.transform = translate(0, top);
+    }
+
+    function endMotion(target) {
+      if (motion) {
+        motion.animation.onfinish = null;
+        motion.animation.cancel();
+        motion = null;
+      }
+      if (target) displayPage(target.index);
+      else {
+        translateTrack(0, 0);
+        clearAdjacent();
+      }
+    }
+
+    function stopMotion() {
+      endMotion(motion && motion.target);
+    }
+
+    function settle(page, dir, velocity) {
+      var step = page ? pageStep(dir) : 0;
+      var toX = page ? -step * dir.x : 0;
+      var toY = page ? -step * dir.y : 0;
+      if (page) placeAdjacent(page, dir);
+      var travel = Math.hypot(toX - offsetX, toY - offsetY);
+      if (reducedMotion.matches || !track.animate || travel < 1) {
+        endMotion(page);
+        return;
+      }
+      var duration = page ? Math.max(150, Math.min(300, travel / Math.max(1.35, velocity) + 65)) : 185;
+      var animation = track.animate([{ transform: translate(offsetX, offsetY) }, { transform: translate(toX, toY) }],
+        { duration: duration, easing: 'cubic-bezier(.18,.8,.28,1)', fill: 'forwards' });
+      motion = { animation: animation, target: page };
+      animation.onfinish = function () {
+        endMotion(page);
+        continueNavigation();
+      };
+    }
+
+    function continueNavigation() {
+      if (!pending || !pending.page.ready || motion || pointers.size) return;
+      var next = pending;
+      pending = null;
+      settle(next.page, next.dir, next.velocity);
+    }
+
+    function navigate(dir, velocity) {
+      if (pointers.size) return;
+      if (motion) stopMotion();
+      var next = neighbors.get(dir);
+      if (next === -1) {
+        settle(null);
+        return;
+      }
+      var page = pageFor(next);
+      decodePage(page);
+      if (page.ready) settle(page, dir, velocity || 0);
+      else {
+        pending = { page: page, dir: dir, velocity: velocity || 0 };
+        settle(null);
+      }
     }
 
     function zoom(next, anchor) {
       next = Math.max(1, Math.min(6, next));
-      var bounds = stage.getBoundingClientRect();
-      var cx = anchor ? anchor.x - bounds.left - bounds.width / 2 : 0;
-      var cy = anchor ? anchor.y - bounds.top - bounds.height / 2 : 0;
+      var cx = anchor ? anchor.x - stageWidth / 2 : 0;
+      var cy = anchor ? anchor.y - stageHeight / 2 : 0;
       x = cx + (x - cx) * next / scale;
       y = cy + (y - cy) * next / scale;
       scale = next;
     }
 
+    function adjustZoom(next, anchor) {
+      stopMotion();
+      pending = null;
+      zoom(next, anchor);
+      renderView();
+    }
+
     function midpoint(a, b) { return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }
     function distance(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
 
-    function swipeDirection(dx, dy) {
-      var horizontal = Math.abs(dx) > Math.abs(dy) * 1.2;
-      var vertical = spatial && Math.abs(dy) > Math.abs(dx) * 1.2;
-      // 优先移动已放大的图片。长截图可在滚动到首尾后继续切换。
-      if (horizontal && gesture.bounds.x <= 1) {
-        return directions.find(function (dir) { return dir.x === (dx < 0 ? 1 : -1); });
+    function directionFor(axis, displacement) {
+      var delta = displacement < 0 ? 1 : -1;
+      return directions.find(function (dir) { return dir[axis] === delta; });
+    }
+
+    function lockGesture(dx, dy) {
+      var ax = Math.abs(dx), ay = Math.abs(dy);
+      if (Math.max(ax, ay) < 8) return;
+      var axis = ax > ay * 1.18 ? 'x' : ay > ax * 1.18 ? 'y' : null;
+      if (!axis && Math.max(ax, ay) < 20) return;
+      var hasRoom = axis && gesture.bounds[axis] > 1;
+      var atLongEdge = axis === 'y' && active.long &&
+        (dy < 0 ? gesture.y <= -gesture.bounds.y + 2 : gesture.y >= gesture.bounds.y - 2);
+      gesture.axis = axis;
+      gesture.mode = scale === 1 && (axis === 'x' || axis === 'y' && spatial) && (!hasRoom || atLongEdge)
+        ? 'page' : 'pan';
+      backdropTap = false;
+    }
+
+    function dragPage(displacement) {
+      var dir = directionFor(gesture.axis, displacement);
+      var next = neighbors.get(dir);
+      var page = next !== -1 && pages.get(next);
+      // 图片尚在解码或已经到末尾时做阻尼移动，避免露出空白页。
+      var offset = displacement * .32 / (1 + Math.abs(displacement) / 160);
+      if (page) decodePage(page);
+      if (page && page.ready) {
+        placeAdjacent(page, dir);
+        var step = pageStep(dir);
+        offset = Math.max(-step, Math.min(step, displacement));
+      } else {
+        clearAdjacent();
       }
-      if (vertical && (gesture.bounds.y <= 1 || longScreenshot && scale === 1 &&
-          (dy < 0 ? gesture.y <= -gesture.bounds.y + 2 : gesture.y >= gesture.bounds.y - 2))) {
-        return directions.find(function (dir) { return dir.y === (dy < 0 ? 1 : -1); });
-      }
-      return null;
+      translateTrack(dir.x ? offset : 0, dir.y ? offset : 0);
+    }
+
+    function recordSample(point, time) {
+      var samples = gesture.samples;
+      samples.push({ point: point, time: time });
+      while (samples.length > 1 && time - samples[0].time > 100) samples.shift();
     }
 
     stage.addEventListener('pointerdown', function (e) {
       if (e.pointerType === 'mouse' && e.button !== 0 || pointers.size >= 2) return;
+      var single = pointers.size === 0;
       var point = { x: e.clientX, y: e.clientY };
+      if (motion || adjacent) stopMotion();
+      pending = null;
       pointers.set(e.pointerId, point);
-      backdropTap = pointers.size === 1;
-      gesture = backdropTap ? { start: point, bounds: panBounds(), y: y } : null;
-      slideX = slideY = 0;
+      backdropTap = single;
+      gesture = single ? { start: point, bounds: panBounds(), y: y, samples: [{ point: point, time: e.timeStamp }] } : null;
       stage.setPointerCapture(e.pointerId);
     });
 
     stage.addEventListener('pointermove', function (e) {
       if (!pointers.has(e.pointerId)) return;
-      var before = Array.from(pointers.values());
       var previous = pointers.get(e.pointerId);
       var next = { x: e.clientX, y: e.clientY };
-      pointers.set(e.pointerId, next);
       if (pointers.size === 2) {
+        var before = Array.from(pointers.values());
+        pointers.set(e.pointerId, next);
         var after = Array.from(pointers.values());
         var from = midpoint(before[0], before[1]), to = midpoint(after[0], after[1]);
         var length = distance(before[0], before[1]);
         if (length > 0) zoom(scale * distance(after[0], after[1]) / length, from);
         x += to.x - from.x;
         y += to.y - from.y;
-      } else {
-        var dx = gesture ? next.x - gesture.start.x : 0;
-        var dy = gesture ? next.y - gesture.start.y : 0;
-        if (Math.hypot(dx, dy) > 7) backdropTap = false;
-        var dir = gesture && !backdropTap && swipeDirection(dx, dy);
-        if (dir) {
-          var drag = (destination(dir) === -1 ? 0.08 : 0.38);
-          slideX = dir.x ? dx * drag : 0;
-          slideY = dir.y ? dy * drag : 0;
-        } else {
-          slideX = slideY = 0;
-          x += next.x - previous.x;
-          y += next.y - previous.y;
-        }
+        renderView();
+        return;
       }
-      render();
+      pointers.set(e.pointerId, next);
+      if (gesture) {
+        var dx = next.x - gesture.start.x, dy = next.y - gesture.start.y;
+        var locked = !!gesture.mode;
+        if (!locked) lockGesture(dx, dy);
+        recordSample(next, e.timeStamp);
+        if (!gesture.mode) return;
+        if (gesture.mode === 'page') {
+          gesture.distance = gesture.axis === 'x' ? dx : dy;
+          dragPage(gesture.distance);
+          return;
+        }
+        if (!locked) previous = gesture.start;
+      }
+      x += next.x - previous.x;
+      y += next.y - previous.y;
+      renderView();
     });
 
     function finishPointer(e) {
-      if (!pointers.delete(e.pointerId)) return;
-      var dir = null;
-      if (gesture && e.type === 'pointerup') {
-        var dx = e.clientX - gesture.start.x, dy = e.clientY - gesture.start.y;
-        if (Math.max(Math.abs(dx), Math.abs(dy)) >= 40) {
-          backdropTap = false;
-          dir = swipeDirection(dx, dy);
-        }
-      }
+      if (!pointers.delete(e.pointerId) || !gesture) return;
+      var completed = gesture;
       gesture = null;
-      slideX = slideY = 0;
-      if (dir) navigate(dir);
-      render();
+      if (completed.mode !== 'page') return;
+      var position = completed.axis === 'x' ? e.clientX : e.clientY;
+      var displacement = position - completed.start[completed.axis];
+      var dir = directionFor(completed.axis, displacement);
+      var sample = completed.samples.find(function (entry) { return e.timeStamp - entry.time <= 100; });
+      var velocity = sample ? (position - sample.point[completed.axis]) / Math.max(1, e.timeStamp - sample.time) : 0;
+      var speed = velocity * Math.sign(displacement);
+      var span = completed.axis === 'x' ? stageWidth : stageHeight;
+      if (e.type === 'pointerup' && (Math.abs(displacement) >= Math.min(115, span * .24) ||
+          Math.abs(displacement) >= 22 && speed >= .43)) {
+        navigate(dir, speed);
+      } else settle(null);
     }
 
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(function (type) {
@@ -684,12 +896,11 @@
     });
     stage.addEventListener('wheel', function (e) {
       e.preventDefault();
-      zoom(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), { x: e.clientX, y: e.clientY });
-      render();
+      adjustZoom(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), { x: e.clientX, y: e.clientY });
     }, { passive: false });
     stage.addEventListener('click', function (e) {
-      if (!backdropTap || longScreenshot || scale > 1) return;
-      var box = img.getBoundingClientRect();
+      if (!backdropTap || active.long || scale > 1) return;
+      var box = active.img.getBoundingClientRect();
       if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom) goBack();
     });
     mask.addEventListener('keydown', function (e) {
@@ -701,17 +912,18 @@
 
     function shut() {
       lifecycle.abort();
+      if (motion) motion.animation.cancel();
       setImmersive(false);
       mask.remove();
       App.viewer = null;
     }
 
-    img.addEventListener('load', imageLoaded);
-    window.addEventListener('resize', function () { fitImage(false); }, { signal: lifecycle.signal });
+    window.addEventListener('resize', measure, { signal: lifecycle.signal });
     document.body.appendChild(mask);
     App.viewer = { close: shut };
     pushLayer('image', shut);
-    showPhoto(index);
+    measure();
+    displayPage(index);
     close.focus({ preventScroll: true });
   }
 
@@ -746,6 +958,11 @@
     if (!$('modal-mask').classList.contains('hidden')) { UI.close(); return true; }
     if (!$('ctx-mask').classList.contains('hidden')) { hideCtxMenu(); return true; }
     if ($('sidebar').classList.contains('open')) { closeSidebar(); return true; }
+    var layer = layerStack[layerStack.length - 1];
+    if (imageSplitNoteId && layer && layer.kind === 'note') {
+      setImageSplitMode(null);
+      return true;
+    }
     if (!layerStack.length) {
       if (App.tab === 'notes' && !App.tag && !App.keyword) return false;
       App.tag = null;
@@ -767,6 +984,7 @@
     var note = Store.getNote(id);
     if (!note) return;
     var already = (App.noteId === id) && !$('sheet-note').classList.contains('hidden');
+    if (!already && imageSplitNoteId) setImageSplitMode(null);
     App.noteId = id;
     Store.normalizeNote(note);
     $('note-date').textContent = fmtDate(note.createdAt) + (note.kind === 'diary' ? ' · 日记' : '');
@@ -785,6 +1003,7 @@
   }
 
   function closeNote(silent) {
+    if (imageSplitNoteId) setImageSplitMode(null);
     cancelImageDrag();
     if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
     App.activeBlock = null;
@@ -804,7 +1023,7 @@
     paintRich(el, b, note);
 
     el.addEventListener('click', function (e) {
-      if (el.isContentEditable) return;
+      if (el.isContentEditable || imageSplitNoteId) return;
       if (e.target.closest('.inline-img') || e.target.closest('.inline-img-el')) return;
       startEditBlock(el, note, b);
     });
@@ -838,6 +1057,7 @@
   var IMAGE_HANDLE = '.inline-img, .inline-img-el, .img-cell, .blk-image';
   var imageDrag = null;
   var blockDragClick = false;
+  var imageSplitNoteId = null;
 
   function bindImageDrag() {
     var box = $('note-blocks');
@@ -846,7 +1066,7 @@
     document.addEventListener('pointerdown', function () { blockDragClick = false; }, true);
     box.addEventListener('pointerdown', function (e) {
       var handle = imageHandle(e.target);
-      if (!handle || e.button !== 0) return;
+      if (!handle || e.button !== 0 || imageSplitNoteId) return;
       // Chromium 的编辑器会尝试选中图片或移动插入光标。
       e.preventDefault();
       if (e.pointerType === 'touch' || imageDrag) return;
@@ -854,7 +1074,7 @@
     }, true);
     box.addEventListener('touchstart', function (e) {
       var handle = imageHandle(e.target);
-      if (!handle || imageDrag || e.touches.length !== 1) return;
+      if (!handle || imageDrag || imageSplitNoteId || e.touches.length !== 1) return;
       var touch = e.changedTouches[0];
       startImageDrag(handle, touch.identifier, touch.clientX, touch.clientY, true);
     }, { passive: true });
@@ -870,6 +1090,11 @@
       }
       var handle = imageHandle(e.target);
       if (!handle) return;
+      if (imageSplitNoteId) {
+        pickImageSplitTarget(handle);
+        e.stopPropagation();
+        return;
+      }
       var img = handle.matches('img') ? handle : handle.querySelector('img');
       if (img && img.getAttribute('src')) {
         var block = handle.closest('[data-bid]');
@@ -878,6 +1103,12 @@
       }
       e.stopPropagation();
     }, true);
+    box.addEventListener('keydown', function (e) {
+      if (!imageSplitNoteId || !e.target.matches('[data-split-target]') ||
+          (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      pickImageSplitTarget(e.target);
+    });
     scroller.addEventListener('scroll', function () {
       if (imageDrag && !imageDrag.active) cancelImageDrag();
       if (imageDrag && imageDrag.active) queueImageDrag(imageDrag);
@@ -886,7 +1117,7 @@
   }
 
   function imageHandle(node) {
-    if (!node.closest || node.closest('.blk-del, .img-split-target')) return null;
+    if (!node.closest || node.closest('.blk-del')) return null;
     return node.closest(IMAGE_HANDLE);
   }
 
@@ -1427,6 +1658,7 @@
     Store.setBlocks(note.id, note.blocks);
     if (!silent) {
       paintRich(el, b, note);
+      updateImageSplitUI();
       renderAll();
     }
   }
@@ -1530,9 +1762,7 @@
           run.push(note.blocks[i]);
           i++;
         }
-        var grid = imageGridEl(note, run);
-        if (run.length > 1) box.appendChild(imageGridSplitToggle(grid));
-        box.appendChild(grid);
+        box.appendChild(imageGridEl(note, run));
       } else {
         box.appendChild(textBlockEl(note, b));
         i++;
@@ -1547,30 +1777,74 @@
       box.appendChild(addText);
     }
     renderNoteImportProgress(note.id);
+    updateImageSplitUI();
   }
 
-  function imageGridSplitToggle(grid) {
-    var toggle = document.createElement('button');
-    toggle.type = 'button';
-    toggle.className = 'note-split-toggle';
-    toggle.textContent = '分开图片';
-    toggle.setAttribute('aria-pressed', 'false');
-    toggle.addEventListener('click', function () {
-      var active = grid.classList.toggle('is-splitting');
-      toggle.setAttribute('aria-pressed', String(active));
-      toggle.textContent = active ? '取消分开' : '分开图片';
+  function setImageSplitMode(noteId) {
+    imageSplitNoteId = noteId;
+    updateImageSplitUI();
+  }
+
+  function updateImageSplitUI() {
+    var toggle = $('note-insert-after');
+    var box = $('note-blocks');
+    var handles = Array.from(box.querySelectorAll(IMAGE_HANDLE));
+    if (!handles.length) imageSplitNoteId = null;
+    var active = !!imageSplitNoteId;
+    toggle.classList.toggle('hidden', !handles.length);
+    toggle.setAttribute('aria-pressed', String(active));
+    toggle.lastElementChild.textContent = active ? '点选图片' : '插入';
+    toggle.title = active ? '取消插入' : '在图片后插入文字或空行';
+    toggle.setAttribute('aria-label', toggle.title);
+    box.classList.toggle('is-image-splitting', active);
+    handles.forEach(function (handle) {
+      if (active) {
+        handle.dataset.splitTarget = '';
+        handle.setAttribute('role', 'button');
+        handle.setAttribute('aria-label', '在此图后插入');
+        handle.tabIndex = 0;
+      } else if (handle.hasAttribute('data-split-target')) {
+        handle.removeAttribute('data-split-target');
+        handle.removeAttribute('role');
+        handle.removeAttribute('aria-label');
+        handle.removeAttribute('tabindex');
+      }
     });
-    return toggle;
   }
 
-  function addImageSeparator(note, afterId, startWriting) {
+  function pickImageSplitTarget(handle) {
+    var note = Store.getNote(imageSplitNoteId);
+    var block = handle.closest('[data-bid]');
+    if (!note || !block) return;
+    var ordinal = Array.from(block.querySelectorAll('.inline-img, .inline-img-el')).indexOf(handle);
+    var r = handle.getBoundingClientRect();
+    var above = r.bottom + 120 > (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+    openCtxMenu(r.left, above ? r.top - 4 : r.bottom + 4, [
+      { label: '写文字', icon: 'i-note', onClick: function () { addImageSeparator(note, block.dataset.bid, ordinal, true); } },
+      { label: '插入空行', icon: 'i-plus', onClick: function () { addImageSeparator(note, block.dataset.bid, ordinal, false); } }
+    ], above);
+  }
+
+  function addImageSeparator(note, afterId, ordinal, startWriting) {
     if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
     var after = note.blocks.findIndex(function (block) { return block.id === afterId; });
     if (Store.getNote(note.id) !== note || after < 0) return;
     var gap = Store.newBlock('text');
     gap.imageSeparator = true;
     var blocks = note.blocks.slice();
-    blocks.splice(after + 1, 0, gap);
+    var anchor = blocks[after];
+    var inserted = [gap];
+    if (anchor.type === 'text') {
+      var imageIndex = anchor.items.findIndex(function (item) {
+        return item.t === 'img' && ordinal-- === 0;
+      });
+      if (imageIndex < 0) return;
+      var rest = anchor.items.slice(imageIndex + 1);
+      anchor.items = anchor.items.slice(0, imageIndex + 1);
+      if (rest.length) inserted.push(Store.newBlock('text', { items: rest }));
+    }
+    setImageSplitMode(null);
+    blocks.splice(after + 1, 0, ...inserted);
     Store.setBlocks(note.id, blocks);
     renderBlocks(note);
     renderAll();
@@ -1609,21 +1883,6 @@
       });
       cell.appendChild(del);
 
-      if (run.length > 1) {
-        var split = document.createElement('button');
-        split.type = 'button';
-        split.className = 'img-split-target';
-        split.textContent = '＋ 此图之后';
-        split.setAttribute('aria-label', '在这张图片之后插入文字或空行');
-        split.addEventListener('click', function () {
-          var r = split.getBoundingClientRect();
-          openCtxMenu(r.left, r.bottom + 4, [
-            { label: '写文字', icon: 'i-note', onClick: function () { addImageSeparator(note, b.id, true); } },
-            { label: '插入空行', icon: 'i-plus', onClick: function () { addImageSeparator(note, b.id, false); } }
-          ]);
-        });
-        cell.appendChild(split);
-      }
       grid.appendChild(cell);
     });
     return grid;
@@ -1649,6 +1908,13 @@
       if (!note) return;
       var act = btn.dataset.ed;
 
+      if (act === 'insert-after') {
+        if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
+        cancelImageDrag();
+        setImageSplitMode(imageSplitNoteId ? null : note.id);
+        return;
+      }
+      if (imageSplitNoteId) setImageSplitMode(null);
       if (act === 'album' || act === 'camera') {
         pickImages(act, { noteId: note.id });
         return;
