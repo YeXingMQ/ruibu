@@ -64,6 +64,10 @@
     return { byId: byId, edges: edges };
   }
 
+  function singleNoteTag(node) {
+    return node.neighbors.size - node.tagLinks === 1;
+  }
+
   function NoteGraph(canvas, onSelect, onOpen) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -83,7 +87,7 @@
   }
 
   NoteGraph.prototype.setData = function (graph, options) {
-    var oldPositions = this.positions;
+    var oldPositions = options.resetLayout ? new Map() : this.positions;
     var local = null;
     var root = graph.byId.get(options.focus);
     if (root) {
@@ -114,16 +118,22 @@
       }
     }
     var notes = Array.from(graph.byId.values()).filter(function (node) {
-      return node.kind !== 'tag' && (node === root || (!local || local.has(node.id)) &&
-        (!tagScope || Array.from(node.neighbors).some(function (id) { return tagScope.has(id); })) &&
-        (!query || node.search.includes(query)));
+      if (node.kind === 'tag' || local && !local.has(node.id)) return false;
+      var tags = Array.from(node.neighbors).map(function (id) { return graph.byId.get(id); })
+        .filter(function (neighbor) { return neighbor.kind === 'tag'; });
+      if (tagScope) {
+        tags = tags.filter(function (tag) { return tagScope.has(tag.id); });
+        if (!tags.length) return false;
+      }
+      // 同时属于其他标签组的笔记仍可留在对应的可见组中。
+      if (options.hideIsolated && tags.length && tags.every(singleNoteTag)) return false;
+      return node === root || !query || node.search.includes(query);
     });
     var noteIds = new Set(notes.map(function (node) { return node.id; }));
     var hubs = Array.from(graph.byId.values()).filter(function (node) {
       if (node.kind !== 'tag' || local && !local.has(node.id)) return false;
+      if (tagScope && !tagScope.has(node.id) || options.hideIsolated && singleNoteTag(node)) return false;
       if (node === root) return true;
-      if (tagScope && !tagScope.has(node.id)) return false;
-      if (!tagScope && options.hideIsolated && !node.tagLinks) return false;
       return !query || node.search.includes(query) ||
         Array.from(node.neighbors).some(function (id) { return noteIds.has(id); });
     });
@@ -214,11 +224,8 @@
 
   NoteGraph.prototype.tick = function () {
     var energy = this.energy, cells = new Map(), range = 126;
-    var pressed = this.gesture && this.pointers.size === 1 ? this.gesture.node : null;
-    var freeTag = pressed && pressed.kind === 'tag' ? pressed : null;
-    var held = freeTag || (this.gesture && this.gesture.dragging ? pressed : null);
+    var held = this.gesture && this.gesture.dragging && this.pointers.size === 1 ? this.gesture.node : null;
     for (var n of this.nodes) {
-      if (n === freeTag) continue;
       var cx = Math.floor(n.x / range), cy = Math.floor(n.y / range);
       for (var iy = cy - 1; iy <= cy + 1; iy++) {
         for (var ix = cx - 1; ix <= cx + 1; ix++) {
@@ -243,7 +250,6 @@
     }
     this.edges.forEach(function (edge) {
       var a = edge.a, b = edge.b;
-      if (a === freeTag || b === freeTag) return;
       var dx = b.x - a.x, dy = b.y - a.y;
       var distance = Math.max(0.1, Math.hypot(dx, dy));
       var f = (distance - 75) * energy * 0.045 / distance;
@@ -258,7 +264,7 @@
       node.x += Math.max(-16, Math.min(16, node.vx));
       node.y += Math.max(-16, Math.min(16, node.vy));
     });
-    this.energy *= held && !freeTag ? 0.994 : 0.966;
+    this.energy *= held ? 0.994 : 0.966;
   };
 
   NoteGraph.prototype.draw = function () {
@@ -438,7 +444,7 @@
       if (gesture && gesture.node) {
         gesture.node.x += dx / self.view.scale;
         gesture.node.y += dy / self.view.scale;
-        if (gesture.node.kind !== 'tag') self.energy = Math.max(self.energy, 0.4);
+        self.energy = Math.max(self.energy, 0.4);
       } else {
         self.view.x += dx;
         self.view.y += dy;

@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.0.11';
+  var BUILD = '1.0.12';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -3060,7 +3060,7 @@
     graphView.queue();
   }
 
-  function renderRelationView(fit) {
+  function renderRelationView(fit, resetLayout) {
     if (!graphView) return;
     graphView.active(App.tab === 'boards');
     if (App.tab !== 'boards') return;
@@ -3081,7 +3081,7 @@
     });
     graphView.setData(graphData, {
       selected: graphSelection, focus: graphFocus, depth: Number($('graph-depth').value),
-      tag: graphTag, query: $('graph-search').value, hideIsolated: $('graph-hide-isolated').checked, fit: fit
+      tag: graphTag, query: $('graph-search').value, hideIsolated: $('graph-hide-isolated').checked, fit: fit, resetLayout: resetLayout
     });
     updateGraphSelection(graphView.selected);
     var tags = graphView.nodes.filter(function (node) { return node.kind === 'tag'; }).length;
@@ -3197,14 +3197,15 @@
       $('graph-canvas').focus();
     });
     $('graph-depth').addEventListener('change', function () { renderRelationView(true); });
-    $('graph-hide-isolated').addEventListener('change', function () { renderRelationView(true); });
+    $('graph-hide-isolated').addEventListener('change', function () { renderRelationView(true, true); });
     $('graph-tags').addEventListener('click', function (event) {
       var choice = event.target.closest('[data-tag]');
       if (!choice) return;
       graphTag = choice.dataset.tag || null;
       graphFocus = null;
       graphSelection = graphTag;
-      renderRelationView(true);
+      if (!graphTag) $('graph-search').value = '';
+      renderRelationView(true, true);
     });
     $('graph-link').addEventListener('click', linkFromGraph);
     $('graph-tag-link').addEventListener('click', function () {
