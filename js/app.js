@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.0.9';
+  var BUILD = '1.0.10';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -955,6 +955,7 @@
 
   /** 返回按钮 / 安卓返回键：关掉最上面一层 */
   function goBack() {
+    if (!$('picker-mask').classList.contains('hidden')) { $('picker-close').click(); return true; }
     if (!$('modal-mask').classList.contains('hidden')) { UI.close(); return true; }
     if (!$('ctx-mask').classList.contains('hidden')) { hideCtxMenu(); return true; }
     if ($('sidebar').classList.contains('open')) { closeSidebar(); return true; }
@@ -3026,85 +3027,100 @@
     if (date) openCompose(null, 'diary', date.getTime());
   }
 
-  /* ================= 画布列表 ================= */
-  var graphView = null, graphMode = 'graph', graphFocus = null, graphSelection = null;
+  /* ================= 笔记关系图 ================= */
+  var graphView = null, graphFocus = null, graphSelection = null, graphExpanded = false;
   var graphData = null, graphDirty = true;
 
-  function showLocalGraph(id) {
-    if (layerStack.length) closeAllLayers();
-    graphMode = 'graph';
+  function focusGraph(id) {
     graphFocus = graphSelection = id;
     $('graph-search').value = '';
     $('graph-depth').value = '1';
-    switchTab('boards');
     renderRelationView(true);
+  }
+
+  function showLocalGraph(id) {
+    if (layerStack.length) closeAllLayers();
+    switchTab('boards');
+    focusGraph(id);
   }
 
   function updateGraphSelection(id) {
     graphSelection = id;
     var node = graphView.positions.get(id);
+    var tag = node && node.kind === 'tag';
     graphView.selected = node ? node.id : null;
     $('graph-selection').classList.toggle('hidden', !node);
-    $('graph-selected-title').textContent = node ? node.title + ' · ' + node.neighbors.size + ' 条关联' : '';
-    $('graph-focus-note').disabled = id === graphFocus;
+    $('graph-open-note').classList.toggle('hidden', !!tag);
+    $('graph-focus-note').classList.toggle('hidden', id === graphFocus);
+    $('graph-selected-title').textContent = node ? node.title + ' · ' + node.neighbors.size + (tag ? ' 条笔记' : ' 条关联') : '';
     graphView.queue();
   }
 
   function renderRelationView(fit) {
     if (!graphView) return;
-    var show = graphMode === 'graph';
-    $('show-note-graph').setAttribute('aria-pressed', show);
-    $('show-manual-boards').setAttribute('aria-pressed', !show);
-    $('note-graph').classList.toggle('hidden', !show);
-    $('manual-boards').classList.toggle('hidden', show);
-    graphView.active(App.tab === 'boards' && show);
+    graphView.active(App.tab === 'boards');
     if (App.tab !== 'boards') return;
-    if (!show) { renderBoards(); return; }
     if (graphDirty) {
       graphData = NoteGraph.build(Store.state.notes, Store.state.boards);
       graphDirty = false;
-      fit = true;
     }
     if (!graphData.byId.has(graphFocus)) graphFocus = null;
     var root = graphData.byId.get(graphFocus);
     $('graph-local-controls').classList.toggle('hidden', !root);
     $('graph-local-title').textContent = root ? root.title : '';
+    $('graph-link').disabled = Store.state.notes.length < 2;
     graphView.setData(graphData, {
       selected: graphSelection, focus: graphFocus, depth: Number($('graph-depth').value),
       query: $('graph-search').value, hideIsolated: $('graph-hide-isolated').checked, fit: fit
     });
     updateGraphSelection(graphView.selected);
-    var n = graphView.nodes.length, edges = graphView.edges.length;
-    $('graph-summary').textContent = n + ' 条笔记 · ' + edges + ' 条连线';
+    var tags = graphView.nodes.filter(function (node) { return node.kind === 'tag'; }).length;
+    var notes = graphView.nodes.length - tags;
+    $('graph-summary').textContent = notes + ' 条笔记 · ' + tags + ' 个标签 · ' + graphView.edges.length + ' 条连线';
     var empty = $('graph-empty');
-    empty.classList.toggle('hidden', n > 0);
-    empty.textContent = graphData.byId.size ? '没有符合筛选条件的笔记' : '写下笔记后就会出现在这里';
-    if (n > 1 && !edges && !graphData.edges.length) {
-      $('graph-summary').textContent += ' · 在笔记菜单中添加关联';
-    }
+    empty.classList.toggle('hidden', graphView.nodes.length > 0);
+    empty.textContent = Store.state.notes.length ? '没有符合筛选条件的笔记' : '写下笔记后就会出现在这里';
+  }
+
+  function setGraphExpanded(expanded) {
+    graphExpanded = expanded;
+    $('note-graph').classList.toggle('is-expanded', expanded);
+    var button = $('graph-expand');
+    button.setAttribute('aria-expanded', String(expanded));
+    button.lastElementChild.textContent = expanded ? '退出全屏' : '全屏';
+  }
+
+  function expandGraph() {
+    setGraphExpanded(true);
+    pushLayer('graph', function () { setGraphExpanded(false); });
+  }
+
+  async function linkFromGraph() {
+    var note = Store.getNote(graphSelection) || await UI.pick(Store.state.notes, '选择起点笔记');
+    if (!note || App.tab !== 'boards') return;
+    await editRelatedNotes(note);
   }
 
   function bindRelationView() {
-    graphView = new NoteGraph($('graph-canvas'), updateGraphSelection, openNote);
-    $('show-note-graph').addEventListener('click', function () {
-      graphMode = 'graph';
-      renderRelationView(false);
-    });
-    $('show-manual-boards').addEventListener('click', function () {
-      graphMode = 'boards';
-      renderRelationView(false);
+    graphView = new NoteGraph($('graph-canvas'), updateGraphSelection, function (id) {
+      if (Store.getNote(id)) openNote(id);
+      else focusGraph(id);
     });
     $('graph-search').addEventListener('input', function () { renderRelationView(true); });
     $('graph-search').addEventListener('keydown', function (event) {
       if (event.key !== 'Enter' || !graphView.nodes.length) return;
       updateGraphSelection(graphView.nodes[0].id);
-      $('graph-open-note').focus();
+      $('graph-canvas').focus();
     });
     $('graph-depth').addEventListener('change', function () { renderRelationView(true); });
     $('graph-hide-isolated').addEventListener('change', function () { renderRelationView(true); });
-    $('graph-fit').addEventListener('click', function () { graphView.fit(); });
-    $('graph-open-note').addEventListener('click', function () { if (graphSelection) openNote(graphSelection); });
-    $('graph-focus-note').addEventListener('click', function () { if (graphSelection) showLocalGraph(graphSelection); });
+    $('graph-expand').addEventListener('click', function () {
+      if (graphExpanded) goBack();
+      else expandGraph();
+    });
+    $('graph-link').addEventListener('click', linkFromGraph);
+    $('graph-open-note').addEventListener('click', function () { if (Store.getNote(graphSelection)) openNote(graphSelection); });
+    $('graph-focus-note').addEventListener('click', function () { if (graphSelection) focusGraph(graphSelection); });
     $('graph-global').addEventListener('click', function () {
       graphFocus = null;
       renderRelationView(true);
@@ -3148,7 +3164,7 @@
     }
     input.addEventListener('input', redraw);
     redraw();
-    var saved = await UI.modal({ title: '关联笔记', bodyNode: body, actions: [
+    var saved = await UI.modal({ title: '关联笔记 · ' + Array.from(NoteGraph.titleFor(note)).slice(0, 24).join(''), bodyNode: body, actions: [
       { label: '取消' }, { label: '保存关联', cls: 'primary', value: true }
     ] });
     if (saved && Store.getNote(note.id)) {
@@ -3158,76 +3174,6 @@
       renderAll();
       UI.toast('笔记关联已保存');
     }
-  }
-
-  function renderBoards() {
-    var list = $('board-list');
-    clear(list);
-    var boards = Store.state.boards;
-
-    if (!boards.length) {
-      var e = document.createElement('div');
-      e.className = 'empty-state';
-      e.innerHTML = '<svg class="ico"><use href="#i-graph"/></svg>' +
-        '<div class="t">还没有画布</div><div class="s">点右上角「新建画布」开始</div>';
-      list.appendChild(e);
-      return;
-    }
-
-    boards.forEach(function (b) {
-      var card = document.createElement('div');
-      card.className = 'board-card';
-      var icon = document.createElement('div');
-      icon.className = 'board-icon';
-      icon.innerHTML = '<svg class="ico"><use href="#i-graph"/></svg>';
-      var info = document.createElement('div');
-      info.className = 'board-info';
-      var name = document.createElement('div');
-      name.className = 'board-name';
-      name.textContent = b.title;
-      var sub = document.createElement('div');
-      sub.className = 'board-sub';
-      sub.textContent = (b.nodes || []).length + ' 个卡片 · ' + (b.edges || []).length + ' 条连线 · ' + fmtDate(b.updatedAt || b.createdAt);
-      info.appendChild(name); info.appendChild(sub);
-      card.appendChild(icon); card.appendChild(info);
-
-      card.addEventListener('click', function () {
-        openCanvas({ mode: 'board', boardId: b.id });
-      });
-      card.addEventListener('contextmenu', function (ev) {
-        ev.preventDefault(); boardMenu(b.id);
-      });
-      list.appendChild(card);
-    });
-  }
-
-  function boardMenu(boardId) {
-    var b = Store.getBoard(boardId);
-    if (!b) return;
-    UI.modal({
-      title: b.title,
-      bodyHTML: '<div>重命名、导出或删除这张画布。</div>',
-      actions: [
-        {
-          label: '重命名', onClick: function () {
-            UI.prompt('画布名称', b.title).then(function (v) {
-              if (v) { b.title = v; Store.save(); renderBoards(); }
-            });
-            return false;
-          }
-        },
-        { label: '导出 .canvas', onClick: function () { Store.exportCanvas(b); return true; } },
-        {
-          label: '删除', cls: 'danger', onClick: function () {
-            UI.confirm('删除画布？', '「' + b.title + '」将被删除，笔记本身不受影响。', '删除').then(function (ok) {
-              if (ok) { Store.deleteBoard(b.id); renderBoards(); UI.toast('已删除'); }
-            });
-            return false;
-          }
-        },
-        { label: '关闭', value: null }
-      ]
-    });
   }
 
   /* ================= 新建笔记（全屏编辑，不再是弹窗） ================= */
@@ -3511,6 +3457,12 @@
   /* ================= 事件绑定 ================= */
   function bind() {
     bindRelationView();
+    var compactAI = window.matchMedia('(pointer: coarse), (max-width: 820px)');
+    function updateAIHint() {
+      $('ai-text').placeholder = compactAI.matches ? '问点什么…' : '问点什么…  Ctrl/⌘ + Enter 发送';
+    }
+    compactAI.addEventListener('change', updateAIHint);
+    updateAIHint();
     // 侧栏导航
     Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (b) {
       b.addEventListener('click', function () {
@@ -3744,16 +3696,6 @@
       } else if (act === 'center') {
         App.board.fitView();
       }
-    });
-
-    // 新建画布
-    $('btn-new-board').addEventListener('click', function () {
-      UI.prompt('新画布名称', '思维导图 ' + (Store.state.boards.length + 1)).then(function (v) {
-        if (v === null) return;
-        var b = Store.createBoard(v || '未命名画布');
-        renderBoards();
-        openCanvas({ mode: 'board', boardId: b.id });
-      });
     });
 
     // 设置

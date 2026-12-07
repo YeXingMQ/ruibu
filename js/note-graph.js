@@ -1,11 +1,11 @@
-/* 力导向笔记关系图。布局只在视图内计算，笔记和手绘画布保存关联。 */
+/* 力导向笔记关系图。布局只在视图内计算，标签关联根据笔记自动生成。 */
 (function (global) {
   'use strict';
 
   function titleFor(note) {
     var firstLine = (note.text || '').trim().split('\n')[0].replace(/^#{1,6}\s+/, '');
     if (firstLine) return firstLine;
-    return note.imageIds.length ? '图片笔记' : '空白笔记';
+    return (note.imageIds || []).length ? '图片笔记' : '空白笔记';
   }
 
   function build(notes, boards) {
@@ -28,6 +28,14 @@
     }
     notes.forEach(function (note) {
       (Array.isArray(note.relatedNoteIds) ? note.relatedNoteIds : []).forEach(function (id) {
+        connect(note.id, id);
+      });
+      (note.tags || []).forEach(function (tag) {
+        var id = 'tag:' + tag;
+        if (!byId.has(id)) {
+          byId.set(id, { id: id, title: '#' + tag, kind: 'tag',
+            search: tag.toLowerCase(), neighbors: new Set() });
+        }
         connect(note.id, id);
       });
       if (!note.canvas) return;
@@ -82,20 +90,30 @@
         frontier = next;
       }
     }
-    var query = options.query.trim().toLowerCase();
-    var visible = Array.from(graph.byId.values()).filter(function (node) {
-      return (!local || local.has(node.id)) && (node === root ||
-        ((node.neighbors.size || !options.hideIsolated) && (!query || node.search.includes(query))));
+    var query = options.query.trim().replace(/^#/, '').toLowerCase();
+    var notes = Array.from(graph.byId.values()).filter(function (node) {
+      return node.kind !== 'tag' && (node === root || (!local || local.has(node.id)) &&
+        (node.neighbors.size || !options.hideIsolated) && (!query || node.search.includes(query)));
     });
-    // 黄金角螺旋给新增节点分散的起点，筛选时沿用已有布局。
+    var noteIds = new Set(notes.map(function (node) { return node.id; }));
+    var hubs = Array.from(graph.byId.values()).filter(function (node) {
+      return node.kind === 'tag' && (node === root || (!local || local.has(node.id)) &&
+        Array.from(node.neighbors).some(function (id) { return noteIds.has(id); }));
+    });
+    var visible = hubs.concat(notes);
+    var hubIds = new Set(hubs.map(function (node) { return node.id; }));
+    // 标签先拉开间距，笔记从所属标签周围开始布局。
     visible.forEach(function (node, index) {
       var position = oldPositions.get(node.id);
       var angle = index * 2.399963;
-      var distance = 48 * Math.sqrt(index);
-      node.x = position ? position.x : Math.cos(angle) * distance;
-      node.y = position ? position.y : Math.sin(angle) * distance;
+      var distance = (node.kind === 'tag' ? 150 : 48) * Math.sqrt(index);
+      var hubId = node.kind !== 'tag' && Array.from(node.neighbors).find(function (id) { return hubIds.has(id); });
+      var hub = hubId && graph.byId.get(hubId);
+      if (hub) distance = 64 + 7 * Math.sqrt(index);
+      node.x = position ? position.x : (hub ? hub.x : 0) + Math.cos(angle) * distance;
+      node.y = position ? position.y : (hub ? hub.y : 0) + Math.sin(angle) * distance;
       node.vx = node.vy = 0;
-      node.radius = 4 + Math.min(9, Math.sqrt(node.neighbors.size) * 1.75);
+      node.radius = (node.kind === 'tag' ? 8 : 4) + Math.min(9, Math.sqrt(node.neighbors.size) * 1.75);
     });
     this.positions = new Map(visible.map(function (node) { return [node.id, node]; }));
     this.nodes = visible;
@@ -105,7 +123,7 @@
     this.hover = null;
     this.gesture = null;
     this.selected = this.positions.has(options.selected) ? options.selected : null;
-    if (options.fit) this.fit();
+    if (options.fit || !oldPositions.size) this.fit();
     this.energy = this.nodes.length > 1 ? 1 : 0;
     this.queue();
   };
@@ -126,13 +144,15 @@
     if (!this.visible) return;
     var w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!w || !h) return;
-    var grown = !this.width || Math.abs(w - this.width) > 100 || Math.abs(h - this.height) > 100;
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (w === this.width && h === this.height && dpr === this.dpr) return;
+    var first = !this.width;
     this.width = w;
     this.height = h;
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = dpr;
     this.canvas.width = Math.round(w * this.dpr);
     this.canvas.height = Math.round(h * this.dpr);
-    if (grown) this.fit();
+    if (first) this.fit();
     this.queue();
   };
 
@@ -219,6 +239,7 @@
     function y(n) { return oy + n.y * scale; }
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, this.width, this.height);
+    this.canvas.style.backgroundPosition = (ox % 24) + 'px ' + (oy % 24) + 'px';
     ctx.beginPath();
     this.edges.forEach(function (edge) {
       ctx.moveTo(x(edge.a), y(edge.a));
@@ -238,14 +259,15 @@
       ctx.strokeStyle = '#23874f';
       ctx.stroke();
     }
-    var width = this.width, height = this.height;
+    var width = this.width, height = this.height, tagLabels = [];
     ctx.font = '12px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     function paint(node) {
       var px = x(node), py = y(node);
       if (px < -24 || py < -24 || px > width + 24 || py > height + 24) return;
-      var r = Math.min(26, Math.max(2.4, node.radius * scale));
+      var tag = node.kind === 'tag';
+      var r = Math.min(26, Math.max(tag ? 5 : 2.4, node.radius * scale));
       var nearby = focus && focus.neighbors.has(node.id);
       if (node === focus) {
         ctx.beginPath();
@@ -255,10 +277,12 @@
       }
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fillStyle = node === focus ? '#147740' : focus && !nearby ? '#c1cfc7' :
+      ctx.fillStyle = tag ? '#0c6a4b' : node === focus ? '#147740' : focus && !nearby ? '#c1cfc7' :
         node.kind === 'diary' ? '#8575ae' : node.neighbors.size ? '#2c9261' : '#879b91';
       ctx.fill();
-      if (node === focus || nearby || !focus && scale >= 1.15) {
+      if (tag) {
+        tagLabels.push({ label: node.title, x: px, y: py + r + 7 });
+      } else if (node === focus || nearby || !focus && scale >= 1.15) {
         var label = Array.from(node.title);
         var text = label.length > 17 ? label.slice(0, 17).join('') + '…' : node.title;
         ctx.lineWidth = 3;
@@ -270,6 +294,26 @@
     }
     this.nodes.forEach(function (node) { if (node !== focus) paint(node); });
     if (focus) paint(focus);
+    ctx.font = '600 12px system-ui, sans-serif';
+    var placed = [];
+    tagLabels.sort(function (a, b) { return a.y - b.y; }).forEach(function (tag) {
+      var textWidth = Math.min(160, Math.max(20, width - 20), ctx.measureText(tag.label).width);
+      var px = Math.max(textWidth / 2 + 8, Math.min(width - textWidth / 2 - 8, tag.x));
+      var start = Math.max(3, Math.min(height - 22, tag.y));
+      var py = start;
+      for (var i = 0; i < 12; i++) {
+        var candidate = start + (i % 2 === 0 ? 1 : -1) * Math.ceil(i / 2) * 18;
+        if (candidate < 3 || candidate > height - 20) continue;
+        py = candidate;
+        if (!placed.some(function (p) { return Math.abs(px - p.x) < (textWidth + p.w) / 2 + 5 && Math.abs(py - p.y) < 17; })) break;
+      }
+      placed.push({ x: px, y: py, w: textWidth });
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#f6faf8';
+      ctx.strokeText(tag.label, px, py, textWidth);
+      ctx.fillStyle = '#0a573c';
+      ctx.fillText(tag.label, px, py, textWidth);
+    });
   };
 
   NoteGraph.prototype.zoom = function (factor, p) {
@@ -292,7 +336,7 @@
       self.nodes.forEach(function (n) {
         var d = Math.hypot(p.x - self.width / 2 - v.x - n.x * v.scale,
           p.y - self.height / 2 - v.y - n.y * v.scale);
-        if (d <= Math.max(tolerance, Math.min(26, n.radius * v.scale) + 3) && d < distance) {
+        if (d <= Math.max(tolerance, Math.min(26, Math.max(n.kind === 'tag' ? 5 : 2.4, n.radius * v.scale)) + 3) && d < distance) {
           closest = n;
           distance = d;
         }
