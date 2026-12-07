@@ -8,7 +8,7 @@
     return (note.imageIds || []).length ? '图片笔记' : '空白笔记';
   }
 
-  function build(notes, boards) {
+  function build(notes, boards, tagRelations) {
     var byId = new Map();
     notes.forEach(function (note) {
       var title = titleFor(note);
@@ -19,12 +19,12 @@
       });
     });
     var edges = [];
-    function connect(from, to) {
+    function connect(from, to, type) {
       var a = byId.get(from), b = byId.get(to);
       if (!a || !b || a === b || a.neighbors.has(b.id)) return;
       a.neighbors.add(b.id);
       b.neighbors.add(a.id);
-      edges.push({ a: a, b: b });
+      edges.push({ a: a, b: b, type: type });
     }
     notes.forEach(function (note) {
       (Array.isArray(note.relatedNoteIds) ? note.relatedNoteIds : []).forEach(function (id) {
@@ -34,7 +34,7 @@
         var id = 'tag:' + tag;
         if (!byId.has(id)) {
           byId.set(id, { id: id, title: '#' + tag, kind: 'tag',
-            search: tag.toLowerCase(), neighbors: new Set() });
+            search: tag.toLowerCase(), neighbors: new Set(), children: [], tagLinks: 0 });
         }
         connect(note.id, id);
       });
@@ -49,6 +49,17 @@
         if (node.type === 'note') cards.set(node.id, node.noteId);
       });
       (board.edges || []).forEach(function (edge) { connect(cards.get(edge.from), cards.get(edge.to)); });
+    });
+    (tagRelations || []).forEach(function (link) {
+      var a = byId.get('tag:' + link.a), b = byId.get('tag:' + link.b);
+      if (!a || !b) return;
+      a.tagLinks++;
+      b.tagLinks++;
+      if (link.kind === 'peer') { connect(a.id, b.id, 'tag-link'); return; }
+      var parent = link.kind === 'a-main' ? a : b;
+      var child = parent === a ? b : a;
+      parent.children.push(child.id);
+      connect(parent.id, child.id, 'hierarchy');
     });
     return { byId: byId, edges: edges };
   }
@@ -91,14 +102,30 @@
       }
     }
     var query = options.query.trim().replace(/^#/, '').toLowerCase();
+    var tagScope = null;
+    if (options.tag && graph.byId.has(options.tag)) {
+      tagScope = new Set();
+      var pending = [options.tag];
+      while (pending.length) {
+        var id = pending.pop();
+        if (tagScope.has(id)) continue;
+        tagScope.add(id);
+        graph.byId.get(id).children.forEach(function (child) { pending.push(child); });
+      }
+    }
     var notes = Array.from(graph.byId.values()).filter(function (node) {
       return node.kind !== 'tag' && (node === root || (!local || local.has(node.id)) &&
-        (node.neighbors.size || !options.hideIsolated) && (!query || node.search.includes(query)));
+        (!tagScope || Array.from(node.neighbors).some(function (id) { return tagScope.has(id); })) &&
+        (!query || node.search.includes(query)));
     });
     var noteIds = new Set(notes.map(function (node) { return node.id; }));
     var hubs = Array.from(graph.byId.values()).filter(function (node) {
-      return node.kind === 'tag' && (node === root || (!local || local.has(node.id)) &&
-        Array.from(node.neighbors).some(function (id) { return noteIds.has(id); }));
+      if (node.kind !== 'tag' || local && !local.has(node.id)) return false;
+      if (node === root) return true;
+      if (tagScope && !tagScope.has(node.id)) return false;
+      if (!tagScope && options.hideIsolated && !node.tagLinks) return false;
+      return !query || node.search.includes(query) ||
+        Array.from(node.neighbors).some(function (id) { return noteIds.has(id); });
     });
     var visible = hubs.concat(notes);
     var hubIds = new Set(hubs.map(function (node) { return node.id; }));
@@ -187,8 +214,11 @@
 
   NoteGraph.prototype.tick = function () {
     var energy = this.energy, cells = new Map(), range = 126;
-    var held = this.gesture && this.gesture.dragging && this.pointers.size === 1 ? this.gesture.node : null;
+    var pressed = this.gesture && this.pointers.size === 1 ? this.gesture.node : null;
+    var freeTag = pressed && pressed.kind === 'tag' ? pressed : null;
+    var held = freeTag || (this.gesture && this.gesture.dragging ? pressed : null);
     for (var n of this.nodes) {
+      if (n === freeTag) continue;
       var cx = Math.floor(n.x / range), cy = Math.floor(n.y / range);
       for (var iy = cy - 1; iy <= cy + 1; iy++) {
         for (var ix = cx - 1; ix <= cx + 1; ix++) {
@@ -213,6 +243,7 @@
     }
     this.edges.forEach(function (edge) {
       var a = edge.a, b = edge.b;
+      if (a === freeTag || b === freeTag) return;
       var dx = b.x - a.x, dy = b.y - a.y;
       var distance = Math.max(0.1, Math.hypot(dx, dy));
       var f = (distance - 75) * energy * 0.045 / distance;
@@ -227,7 +258,7 @@
       node.x += Math.max(-16, Math.min(16, node.vx));
       node.y += Math.max(-16, Math.min(16, node.vy));
     });
-    this.energy *= held ? 0.994 : 0.966;
+    this.energy *= held && !freeTag ? 0.994 : 0.966;
   };
 
   NoteGraph.prototype.draw = function () {
@@ -242,16 +273,41 @@
     this.canvas.style.backgroundPosition = (ox % 24) + 'px ' + (oy % 24) + 'px';
     ctx.beginPath();
     this.edges.forEach(function (edge) {
+      if (edge.type) return;
       ctx.moveTo(x(edge.a), y(edge.a));
       ctx.lineTo(x(edge.b), y(edge.b));
     });
     ctx.lineWidth = 1;
     ctx.strokeStyle = focus ? '#e3ebe7' : '#a7bdb1';
     ctx.stroke();
+    this.edges.forEach(function (edge) {
+      if (!edge.type) return;
+      var x1 = x(edge.a), y1 = y(edge.a), x2 = x(edge.b), y2 = y(edge.b);
+      var len = Math.hypot(x2 - x1, y2 - y1);
+      if (len < 1) return;
+      var dx = (x2 - x1) / len, dy = (y2 - y1) / len;
+      var radius = Math.min(26, Math.max(5, edge.b.radius * scale));
+      var arrow = edge.type === 'hierarchy' && len > radius + 10;
+      var tipX = arrow ? x2 - dx * (radius + 2) : x2;
+      var tipY = arrow ? y2 - dy * (radius + 2) : y2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(tipX, tipY);
+      if (arrow) {
+        ctx.moveTo(tipX - dx * 7 - dy * 4, tipY - dy * 7 + dx * 4);
+        ctx.lineTo(tipX, tipY);
+        ctx.lineTo(tipX - dx * 7 + dy * 4, tipY - dy * 7 - dx * 4);
+      }
+      ctx.setLineDash(edge.type === 'tag-link' ? [4, 3] : []);
+      ctx.strokeStyle = focus && edge.a !== focus && edge.b !== focus ? '#9cb7aa' : '#218361';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    });
     if (focus) {
       ctx.beginPath();
       this.edges.forEach(function (edge) {
-        if (edge.a !== focus && edge.b !== focus) return;
+        if (edge.type || edge.a !== focus && edge.b !== focus) return;
         ctx.moveTo(x(edge.a), y(edge.a));
         ctx.lineTo(x(edge.b), y(edge.b));
       });
@@ -382,7 +438,7 @@
       if (gesture && gesture.node) {
         gesture.node.x += dx / self.view.scale;
         gesture.node.y += dy / self.view.scale;
-        self.energy = Math.max(self.energy, 0.4);
+        if (gesture.node.kind !== 'tag') self.energy = Math.max(self.energy, 0.4);
       } else {
         self.view.x += dx;
         self.view.y += dy;

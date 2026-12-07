@@ -95,6 +95,7 @@ function merge(incoming) {
 
   mergeList('notes', incoming.state.notes);
   mergeList('boards', incoming.state.boards);
+  mergeList('tagRelations', Array.isArray(incoming.state.tagRelations) ? incoming.state.tagRelations : []);
   db.state.notes.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
   save();

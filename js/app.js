@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.0.10';
+  var BUILD = '1.0.11';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -3028,11 +3028,12 @@
   }
 
   /* ================= 笔记关系图 ================= */
-  var graphView = null, graphFocus = null, graphSelection = null, graphExpanded = false;
+  var graphView = null, graphFocus = null, graphSelection = null, graphTag = null;
   var graphData = null, graphDirty = true;
 
   function focusGraph(id) {
     graphFocus = graphSelection = id;
+    graphTag = null;
     $('graph-search').value = '';
     $('graph-depth').value = '1';
     renderRelationView(true);
@@ -3051,8 +3052,11 @@
     graphView.selected = node ? node.id : null;
     $('graph-selection').classList.toggle('hidden', !node);
     $('graph-open-note').classList.toggle('hidden', !!tag);
+    $('graph-tag-link').classList.toggle('hidden', !tag || $('graph-tags').children.length < 3);
     $('graph-focus-note').classList.toggle('hidden', id === graphFocus);
-    $('graph-selected-title').textContent = node ? node.title + ' · ' + node.neighbors.size + (tag ? ' 条笔记' : ' 条关联') : '';
+    var count = tag ? node.neighbors.size - node.tagLinks : node && node.neighbors.size;
+    $('graph-selected-title').textContent = node ? node.title + ' · ' + count +
+      (tag ? ' 条笔记 · ' + node.tagLinks + ' 个关联标签' : ' 条关联') : '';
     graphView.queue();
   }
 
@@ -3061,17 +3065,23 @@
     graphView.active(App.tab === 'boards');
     if (App.tab !== 'boards') return;
     if (graphDirty) {
-      graphData = NoteGraph.build(Store.state.notes, Store.state.boards);
+      graphData = NoteGraph.build(Store.state.notes, Store.state.boards, Store.tagRelations());
+      if (!graphData.byId.has(graphTag)) graphTag = null;
+      renderGraphTags();
       graphDirty = false;
     }
     if (!graphData.byId.has(graphFocus)) graphFocus = null;
     var root = graphData.byId.get(graphFocus);
     $('graph-local-controls').classList.toggle('hidden', !root);
     $('graph-local-title').textContent = root ? root.title : '';
-    $('graph-link').disabled = Store.state.notes.length < 2;
+    var choices = $('graph-tags').children;
+    $('graph-link').disabled = Store.state.notes.length < 2 && choices.length < 3;
+    Array.from(choices).forEach(function (choice) {
+      choice.setAttribute('aria-pressed', String(choice.dataset.tag === (graphTag || '')));
+    });
     graphView.setData(graphData, {
       selected: graphSelection, focus: graphFocus, depth: Number($('graph-depth').value),
-      query: $('graph-search').value, hideIsolated: $('graph-hide-isolated').checked, fit: fit
+      tag: graphTag, query: $('graph-search').value, hideIsolated: $('graph-hide-isolated').checked, fit: fit
     });
     updateGraphSelection(graphView.selected);
     var tags = graphView.nodes.filter(function (node) { return node.kind === 'tag'; }).length;
@@ -3082,23 +3092,97 @@
     empty.textContent = Store.state.notes.length ? '没有符合筛选条件的笔记' : '写下笔记后就会出现在这里';
   }
 
-  function setGraphExpanded(expanded) {
-    graphExpanded = expanded;
-    $('note-graph').classList.toggle('is-expanded', expanded);
-    var button = $('graph-expand');
-    button.setAttribute('aria-expanded', String(expanded));
-    button.lastElementChild.textContent = expanded ? '退出全屏' : '全屏';
-  }
-
-  function expandGraph() {
-    setGraphExpanded(true);
-    pushLayer('graph', function () { setGraphExpanded(false); });
+  function renderGraphTags() {
+    var row = $('graph-tags');
+    var left = row.scrollLeft;
+    clear(row);
+    var tags = Array.from(graphData.byId.values()).filter(function (node) { return node.kind === 'tag'; });
+    row.classList.toggle('hidden', !tags.length);
+    [{ id: '', title: '全部标签' }].concat(tags).forEach(function (tag) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'graph-btn';
+      button.textContent = tag.title;
+      button.dataset.tag = tag.id;
+      row.append(button);
+    });
+    row.scrollLeft = left;
   }
 
   async function linkFromGraph() {
-    var note = Store.getNote(graphSelection) || await UI.pick(Store.state.notes, '选择起点笔记');
+    var note = Store.getNote(graphSelection);
+    var tag = graphData.byId.get(graphSelection);
+    var tags = Store.allTags().map(function (entry) { return entry.tag; });
+    var canLinkNotes = Store.state.notes.length >= 2;
+    if (tags.length >= 2 && tag && tag.kind === 'tag') {
+      editTagRelation(tags, tag.title.slice(1));
+      return;
+    }
+    if (canLinkNotes && tags.length >= 2 && !note) {
+      var choice = await UI.modal({ title: '建立关联', actions: [
+        { label: '笔记之间', value: 'notes' }, { label: '标签之间', value: 'tags', cls: 'primary' }
+      ] });
+      if (!choice || App.tab !== 'boards') return;
+      if (choice === 'tags') { editTagRelation(tags); return; }
+    } else if (!canLinkNotes && tags.length >= 2) {
+      editTagRelation(tags);
+      return;
+    }
+    note = note || await UI.pick(Store.state.notes, '选择起点笔记');
     if (!note || App.tab !== 'boards') return;
     await editRelatedNotes(note);
+  }
+
+  function editTagRelation(tags, selected) {
+    var body = document.createElement('div');
+    body.className = 'graph-link-form';
+    function field(label, options) {
+      var row = document.createElement('label');
+      row.textContent = label;
+      var select = document.createElement('select');
+      options.forEach(function (option) { select.add(new Option(option[1], option[0])); });
+      row.append(select);
+      body.append(row);
+      return select;
+    }
+    var options = tags.map(function (tag) { return [tag, '#' + tag]; });
+    var from = field('第一个标签', options), to = field('第二个标签', options);
+    var kind = field('关联方式', [
+      ['peer', '普通关联'], ['from-main', '第一个是主标签，第二个是副标签'],
+      ['to-main', '第二个是主标签，第一个是副标签'], ['none', '移除关联']
+    ]);
+    var error = document.createElement('p');
+    error.className = 'graph-link-error hidden';
+    error.setAttribute('role', 'alert');
+    body.append(error);
+    if (selected && tags.includes(selected)) from.value = selected;
+    function refreshPair() {
+      Array.from(to.options).forEach(function (option) { option.disabled = option.value === from.value; });
+      if (to.value === from.value) to.value = tags.find(function (tag) { return tag !== from.value; });
+      var id = Store.tagRelationId(from.value, to.value);
+      var relation = Store.tagRelations().find(function (link) { return link.id === id; });
+      kind.value = 'peer';
+      if (relation && relation.kind !== 'peer') {
+        var main = relation.kind === 'a-main' ? relation.a : relation.b;
+        kind.value = main === from.value ? 'from-main' : 'to-main';
+      }
+      error.classList.add('hidden');
+    }
+    from.addEventListener('change', refreshPair);
+    to.addEventListener('change', refreshPair);
+    refreshPair();
+    UI.modal({ title: '标签关系', bodyNode: body, actions: [
+      { label: '取消' }, { label: '保存关联', cls: 'primary', onClick: function () {
+        if (!Store.setTagRelation(from.value, to.value, kind.value)) {
+          error.textContent = '这组主副标签会形成循环，请调整关联方向。';
+          error.classList.remove('hidden');
+          return false;
+        }
+        Store.saveNow().catch(function () { UI.toast('暂时无法保存标签关系'); });
+        renderRelationView(false);
+        return true;
+      } }
+    ] });
   }
 
   function bindRelationView() {
@@ -3114,11 +3198,19 @@
     });
     $('graph-depth').addEventListener('change', function () { renderRelationView(true); });
     $('graph-hide-isolated').addEventListener('change', function () { renderRelationView(true); });
-    $('graph-expand').addEventListener('click', function () {
-      if (graphExpanded) goBack();
-      else expandGraph();
+    $('graph-tags').addEventListener('click', function (event) {
+      var choice = event.target.closest('[data-tag]');
+      if (!choice) return;
+      graphTag = choice.dataset.tag || null;
+      graphFocus = null;
+      graphSelection = graphTag;
+      renderRelationView(true);
     });
     $('graph-link').addEventListener('click', linkFromGraph);
+    $('graph-tag-link').addEventListener('click', function () {
+      var node = graphData.byId.get(graphSelection);
+      editTagRelation(Store.allTags().map(function (entry) { return entry.tag; }), node.title.slice(1));
+    });
     $('graph-open-note').addEventListener('click', function () { if (Store.getNote(graphSelection)) openNote(graphSelection); });
     $('graph-focus-note').addEventListener('click', function () { if (graphSelection) focusGraph(graphSelection); });
     $('graph-global').addEventListener('click', function () {
@@ -3711,6 +3803,7 @@
       fr.onload = async function () {
         try {
           await Store.importJSON(JSON.parse(fr.result));
+          graphDirty = true;
           renderAll(); UI.toast('导入成功');
         } catch (err) {
           UI.modal({ title: '导入失败', bodyHTML: '<div>' + err.message + '</div>', actions: [{ label: '好', value: null }] });
@@ -3859,6 +3952,7 @@
 
   /* 同步拉到新数据后刷新界面 */
   App.refreshAfterSync = function () {
+    graphDirty = true;
     if (App.board || App.inlineBoard) {
       // 正在画布/详情里操作时不打断，只更新列表
       renderAll();

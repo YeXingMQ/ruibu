@@ -198,11 +198,9 @@
             <button type="button" id="graph-link" class="graph-btn graph-btn-primary">
               <svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>建立关联
             </button>
-            <button type="button" id="graph-expand" class="graph-btn" aria-expanded="false" aria-controls="graph-stage">
-              <svg class="ico" aria-hidden="true"><use href="#i-fit"/></svg><span>全屏</span>
-            </button>
-            <label class="graph-isolated"><input type="checkbox" id="graph-hide-isolated"> 隐藏孤立笔记</label>
+            <label class="graph-isolated" title="隐藏未与其他标签建立关联的标签"><input type="checkbox" id="graph-hide-isolated"> 隐藏孤立标签</label>
           </div>
+          <div id="graph-tags" class="graph-tags" role="group" aria-label="按标签筛选"></div>
           <div class="graph-local hidden" id="graph-local-controls">
             <strong id="graph-local-title"></strong>
             <label>关联层级
@@ -221,6 +219,7 @@
             <div class="graph-selection hidden" id="graph-selection">
               <strong id="graph-selected-title"></strong>
               <button type="button" class="graph-btn" id="graph-open-note">打开笔记</button>
+              <button type="button" class="graph-btn hidden" id="graph-tag-link">关联标签</button>
               <button type="button" class="graph-btn" id="graph-focus-note">查看局部</button>
             </div>
             <span id="graph-summary"></span>

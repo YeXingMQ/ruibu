@@ -14,6 +14,7 @@
     version: 1,
     notes: [],
     boards: [],
+    tagRelations: [],
     todos: [],
     tomb: {},              // id -> 删除时间，用于多端同步时不复活已删条目
     ui: { lastTab: 'notes' }
@@ -156,6 +157,7 @@
       state = Object.assign(state, loaded);
       state.notes = state.notes || [];
       state.boards = state.boards || [];
+      state.tagRelations = normalizeTagRelations(state.tagRelations);
       state.todos = Array.isArray(state.todos) ? state.todos : [];
       state.tomb = state.tomb || {};
     }
@@ -389,6 +391,73 @@
     scheduleSave();
   }
 
+  /* ---------- 标签关系 ---------- */
+  function tagRelationId(a, b) {
+    return 'tags:' + JSON.stringify([a, b].sort());
+  }
+
+  function normalizeTagRelations(records) {
+    var byId = new Map();
+    (Array.isArray(records) ? records : []).forEach(function (record) {
+      if (!record || typeof record.a !== 'string' || typeof record.b !== 'string' ||
+          !record.a || !record.b || record.a >= record.b ||
+          !['peer', 'a-main', 'b-main', 'none'].includes(record.kind) ||
+          !Number.isFinite(record.updatedAt)) return;
+      var id = tagRelationId(record.a, record.b);
+      var old = byId.get(id);
+      if (!old || old.updatedAt < record.updatedAt) byId.set(id, Object.assign({}, record, { id: id }));
+    });
+    return Array.from(byId.values());
+  }
+
+  function tagHierarchyContains(children, start, target) {
+    var pending = [start], seen = new Set();
+    while (pending.length) {
+      var tag = pending.pop();
+      if (tag === target) return true;
+      if (seen.has(tag)) continue;
+      seen.add(tag);
+      (children.get(tag) || []).forEach(function (child) { pending.push(child); });
+    }
+    return false;
+  }
+
+  function resolveTagRelations(except) {
+    var children = new Map();
+    var active = state.tagRelations.filter(function (link) { return link.kind !== 'none' && link.id !== except; });
+    active.sort(function (a, b) { return b.updatedAt - a.updatedAt || a.id.localeCompare(b.id); });
+    var links = active.map(function (link) {
+      if (link.kind === 'peer') return link;
+      var parent = link.kind === 'a-main' ? link.a : link.b;
+      var child = parent === link.a ? link.b : link.a;
+      // 跨设备分别设置成主标签时，保留连接并打破循环。
+      if (tagHierarchyContains(children, child, parent)) return Object.assign({}, link, { kind: 'peer' });
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent).push(child);
+      return link;
+    });
+    return { links: links, children: children };
+  }
+
+  function setTagRelation(from, to, kind) {
+    if (!from || !to || from === to || !['peer', 'from-main', 'to-main', 'none'].includes(kind)) return false;
+    var id = tagRelationId(from, to);
+    var pair = [from, to].sort();
+    var old = state.tagRelations.find(function (link) { return link.id === id; });
+    if (kind === 'from-main' || kind === 'to-main') {
+      var parent = kind === 'from-main' ? from : to;
+      var child = parent === from ? to : from;
+      if (tagHierarchyContains(resolveTagRelations(id).children, child, parent)) return false;
+      kind = parent === pair[0] ? 'a-main' : 'b-main';
+    }
+    if (old && old.kind === kind || !old && kind === 'none') return true;
+    state.tagRelations = state.tagRelations.filter(function (link) { return link.id !== id; });
+    state.tagRelations.push({ id: id, a: pair[0], b: pair[1], kind: kind,
+      updatedAt: Math.max(now(), old ? old.updatedAt + 1 : 0, (state.tomb[id] || 0) + 1) });
+    scheduleSave();
+    return true;
+  }
+
   /* ---------- 多端同步：快照 / 合并 ---------- */
   function collectImages() {
     var imgs = {};
@@ -459,6 +528,7 @@
     state.notes = mergeList('notes', state.notes, obj.state.notes);
     state.notes.sort(function (a, b) { return b.createdAt - a.createdAt; });
     state.boards = mergeList('boards', state.boards, obj.state.boards);
+    state.tagRelations = mergeList('tagRelations', state.tagRelations, normalizeTagRelations(obj.state.tagRelations));
     normalizeAll();
 
     await saveNow();
@@ -497,6 +567,7 @@
       }
     }
     var incoming = obj.state;
+    state.tagRelations = normalizeTagRelations(state.tagRelations.concat(normalizeTagRelations(incoming.tagRelations)));
     // 合并：按 id 去重
     var noteMap = Object.create(null);
     state.notes.forEach(function (n) { noteMap[n.id] = n; });
@@ -633,12 +704,13 @@
     var ts = now();
     state.notes.forEach(function (n) { state.tomb[n.id] = ts; });
     state.boards.forEach(function (b) { state.tomb[b.id] = ts; });
+    state.tagRelations.forEach(function (link) { state.tomb[link.id] = Math.max(ts, link.updatedAt); });
     var tomb = state.tomb;
     await DB.clear('kv');
     await DB.clear('images');
     imgCache = Object.create(null);
     imgSizes.clear();
-    state = { version: 1, notes: [], boards: [], todos: [], tomb: tomb, ui: { lastTab: 'notes' } };
+    state = { version: 1, notes: [], boards: [], tagRelations: [], todos: [], tomb: tomb, ui: { lastTab: 'notes' } };
     await saveNow();
     scheduleSave();   // 通知同步模块把删除推给服务端
   }
@@ -668,6 +740,9 @@
     deleteNote: deleteNote,
     queryNotes: queryNotes,
     allTags: allTags,
+    tagRelationId: tagRelationId,
+    tagRelations: function () { return resolveTagRelations().links; },
+    setTagRelation: setTagRelation,
 
     createBoard: createBoard,
     getBoard: getBoard,
