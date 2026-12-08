@@ -49,7 +49,7 @@ struct Index {
 
   onBackPress(): boolean {
     this.controller.runJavaScript("window.__ruibuBack?.() || ''").then((result: string) => {
-      if (!result || result === '""') return this.context.terminateSelf();
+      if (!result || result === '""') this.context.terminateSelf().catch(() => {});
     }).catch(() => {});
     return true;
   }
