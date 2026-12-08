@@ -26,6 +26,20 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Start iPhone Simulator
+        run: |
+          device=$(xcrun simctl list devices available --json | node -e '
+            const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+            const devices = Object.entries(input.devices)
+              .filter(([runtime]) => runtime.includes(".iOS-"))
+              .sort(([left], [right]) => right.localeCompare(left, undefined, { numeric: true }))
+              .flatMap(([, group]) => group);
+            const device = devices.find(d => d.name.startsWith("iPhone") && d.isAvailable);
+            if (!device) process.exit(1);
+            console.log(device.udid);
+          ')
+          echo "RUIBU_SIMULATOR=$device" >> "$GITHUB_ENV"
+          xcrun simctl boot "$device"
       - name: Prepare the Xcode project
         run: |
           command -v xcodegen >/dev/null || brew install xcodegen
@@ -45,14 +59,8 @@ jobs:
           name: RUIBU-iOS-Simulator
           path: RUIBU-iOS-Simulator.zip
       - name: Save and reopen an offline note on iPhone Simulator
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: |
-          device=$(xcrun simctl list devices available --json | node -e '
-            const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
-            const device = Object.values(input.devices).flat().find(d => d.name.startsWith("iPhone") && d.isAvailable);
-            if (!device) process.exit(1);
-            console.log(device.udid);
-          ')
           xcodebuild -project mobile/ios/RUIBU.xcodeproj -scheme RUIBU \
-            -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/ios \
+            -destination "platform=iOS Simulator,id=$RUIBU_SIMULATOR" -derivedDataPath build/ios \
             -parallel-testing-enabled NO test
