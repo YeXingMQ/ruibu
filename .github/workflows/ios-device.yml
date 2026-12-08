@@ -1,0 +1,56 @@
+name: iOS Device Package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ios-device.yml
+      - mobile/ios/**
+      - mobile/*.js
+      - mobile/*.mjs
+      - mobile/ai-endpoints.json
+      - index.html
+      - manifest.json
+      - icon*
+      - js/**
+      - css/**
+      - vendor/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          node mobile/prepare.mjs ios
+          cd mobile/ios
+          xcodegen generate
+      - name: Archive for iPhone and iPad
+        run: |
+          xcodebuild -project mobile/ios/RUIBU.xcodeproj -scheme RUIBU \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/RUIBU.xcarchive" CODE_SIGNING_ALLOWED=NO archive
+          app=build/RUIBU.xcarchive/Products/Applications/RUIBU.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print DTPlatformName' "$app/Info.plist")" = iphoneos
+          test "$(xcrun lipo -archs "$app/RUIBU")" = arm64
+          mkdir Payload
+          ditto "$app" Payload/RUIBU.app
+          ditto -c -k --keepParent Payload RUIBU-iOS-unsigned.ipa
+          ditto -c -k --keepParent build/RUIBU.xcarchive RUIBU-iOS-unsigned-xcarchive.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RUIBU-iOS-Unsigned
+          path: RUIBU-iOS-unsigned.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RUIBU-iOS-Unsigned-XCArchive
+          path: RUIBU-iOS-unsigned-xcarchive.zip
+          if-no-files-found: error
