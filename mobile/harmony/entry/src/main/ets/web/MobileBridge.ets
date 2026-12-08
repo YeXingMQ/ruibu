@@ -21,9 +21,13 @@ interface ExportRequest {
 }
 
 export class MobileBridge {
+  private context: common.UIAbilityContext;
+  private web: webview.WebviewController;
   private endpoints: Record<string, string>;
 
-  constructor(private context: common.UIAbilityContext, private web: webview.WebviewController) {
+  constructor(context: common.UIAbilityContext, web: webview.WebviewController) {
+    this.context = context;
+    this.web = web;
     const bytes = context.resourceManager.getRawFileContentSync('web/ai-endpoints.json');
     this.endpoints = JSON.parse(util.TextDecoder.create('utf-8').decodeToString(bytes)) as Record<string, string>;
   }
@@ -83,7 +87,7 @@ export class MobileBridge {
     options.newFileNames = [data.name.replace(/[\\/:*?"<>|]/g, '_')];
     const paths = await new picker.DocumentViewPicker(this.context).save(options);
     if (!paths.length) return false;
-    const file = await fileIo.open(paths[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.TRUNC);
+    const file = await fileIo.open(paths[0], fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC);
     try {
       const bytes = util.TextEncoder.create('utf-8').encodeInto(data.content);
       let offset = 0;
