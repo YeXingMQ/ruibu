@@ -1,0 +1,46 @@
+name: HarmonyOS HAP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/harmony.yml
+      - mobile/harmony/**
+      - mobile/*.js
+      - mobile/*.mjs
+      - mobile/ai-endpoints.json
+      - index.html
+      - manifest.json
+      - icon*
+      - js/**
+      - css/**
+      - vendor/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  hap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: ErBWs/setup-ohos@4dbb63025116eb6165ceac58a4bf47cbdc5ac721
+        with:
+          version: '26.0.0.821'
+      - name: Prepare assets and compile the unsigned HAP
+        run: |
+          node mobile/prepare.mjs harmony
+          cd mobile/harmony
+          ohpm install
+          hvigorw --mode module -p module=entry@default -p product=default -p buildMode=debug assembleHap --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RUIBU-HarmonyOS-Unsigned
+          path: mobile/harmony/entry/build/default/outputs/default/*-unsigned.hap
+          if-no-files-found: error
