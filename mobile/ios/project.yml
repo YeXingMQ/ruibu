@@ -36,4 +36,15 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "1.0.14"
         CURRENT_PROJECT_VERSION: "14"
-    scheme: {}
+    scheme:
+      testTargets:
+        - RUIBUUITests
+  RUIBUUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: UITests
+    dependencies:
+      - target: RUIBU
+    settings:
+      GENERATE_INFOPLIST_FILE: YES
+      PRODUCT_BUNDLE_IDENTIFIER: com.yexingmq.ruibu.uitests
