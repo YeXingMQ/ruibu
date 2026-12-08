@@ -72,13 +72,15 @@
     // DeepSeek 的思考模式需要在多轮请求中回传推理字段。这里使用普通对话。
     if (provider === 'deepseek') payload.thinking = { type: 'disabled' };
     try {
-      var response = await fetch('api/ai', {
+      var request = JSON.stringify({ provider: provider, key: settings.key, payload: payload });
+      var mobile = global.RuibuMobile;
+      var response = mobile ? await mobile.request('ai', request) : await fetch('api/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider: provider, key: settings.key, payload: payload })
+        body: request
       });
-      var result = await response.json();
-      if (!response.ok || result.error) {
+      var result = mobile ? JSON.parse(response.body) : await response.json();
+      if (response.status < 200 || response.status >= 300 || result.error) {
         var error = result.error && (result.error.message || result.error);
         return { ok: false, error: response.status === 401 ? 'API Key 无效或已失效' : String(error || ('HTTP ' + response.status)) };
       }
@@ -88,7 +90,7 @@
       if (typeof answer !== 'string' || !answer.trim()) return { ok: false, error: '模型没有返回文字' };
       return { ok: true, text: answer.trim(), model: result.model || model, usage: result.usage };
     } catch (err) {
-      return { ok: false, error: '无法从本机 AI 服务读取响应，请检查网络和服务状态' };
+      return { ok: false, error: '无法读取 AI 响应，请检查网络和服务状态' };
     }
   }
 

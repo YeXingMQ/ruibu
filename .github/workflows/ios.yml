@@ -1,0 +1,46 @@
+name: iOS Simulator
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ios.yml
+      - mobile/ios/**
+      - mobile/*.js
+      - mobile/*.mjs
+      - mobile/ai-endpoints.json
+      - index.html
+      - manifest.json
+      - icon*
+      - js/**
+      - css/**
+      - vendor/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the Xcode project
+        run: |
+          command -v xcodegen >/dev/null || brew install xcodegen
+          node mobile/prepare.mjs ios
+          cd mobile/ios
+          xcodegen generate
+      - name: Compile for iOS Simulator
+        run: |
+          xcodebuild -project mobile/ios/RUIBU.xcodeproj -scheme RUIBU \
+            -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+      - name: Archive the simulator app
+        run: |
+          ditto -c -k --keepParent build/ios/Build/Products/Debug-iphonesimulator/RUIBU.app RUIBU-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RUIBU-iOS-Simulator
+          path: RUIBU-iOS-Simulator.zip

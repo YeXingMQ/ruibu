@@ -2040,7 +2040,7 @@
   /* ================= 选图（相册 / 拍照） ================= */
   function pickImages(mode, request) {
     if (request.noteId) request.target = imageInsertTarget(request.noteId);
-    if (mode === 'camera' && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    if (mode === 'camera' && !window.RuibuMobile && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
       openComputerCamera(request);
       return;
     }
@@ -3794,7 +3794,7 @@
 
     // 设置
     $('btn-export-json').addEventListener('click', function () {
-      Store.exportJSON(); UI.toast('已导出备份');
+      if (!Store.exportJSON()) UI.toast('已导出备份');
     });
     $('btn-import-json').addEventListener('click', function () { $('file-json').click(); });
     $('file-json').addEventListener('change', function (e) {
@@ -3817,8 +3817,7 @@
     $('btn-export-canvas').addEventListener('click', function () {
       if (!Store.state.boards.length) { UI.toast('还没有画布'); return; }
       var b = Store.state.boards[0];
-      Store.exportCanvas(b);
-      UI.toast('已导出「' + b.title + '」');
+      if (!Store.exportCanvas(b)) UI.toast('已导出「' + b.title + '」');
     });
 
     $('btn-import-flomo').addEventListener('click', function () { $('file-html').click(); });
@@ -3915,7 +3914,7 @@
     try {
       await Store.init();
       // 第一次打开（本地还没有笔记）时，把随包的种子数据导进来
-      if (!Store.state.notes.length) {
+      if (!window.RuibuMobile && !Store.state.notes.length) {
         try {
           var r = await fetch('sync-data.json', { cache: 'no-store' });
           if (r.ok) {

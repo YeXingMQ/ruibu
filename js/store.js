@@ -597,6 +597,11 @@
 
   /* ---------- 导出 ---------- */
   function download(filename, content, mime) {
+    if (window.RuibuMobile && window.RuibuMobile.platform === 'harmony' && typeof content === 'string') {
+      return window.RuibuMobile.request('export', JSON.stringify({ name: filename, content: content }))
+        .then(function (saved) { if (saved) UI.toast('文件已保存'); })
+        .catch(function () { UI.toast('文件保存失败，请重试'); });
+    }
     var blob = content instanceof Blob ? content : new Blob([content], { type: mime || 'application/json' });
     var url = URL.createObjectURL(blob);
     var a = document.createElement('a');
@@ -615,7 +620,7 @@
     var payload = { app: 'mindnote', version: 1, exportedAt: now(), state: state, images: imgs };
     var d = new Date();
     var stamp = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2);
-    download('mindnote-backup-' + stamp + '.json', JSON.stringify(payload));
+    return download('mindnote-backup-' + stamp + '.json', JSON.stringify(payload));
   }
 
   async function importJSON(obj) {
@@ -691,7 +696,7 @@
 
   function exportCanvas(board) {
     var data = toJsonCanvas(board);
-    download((board.title || 'canvas') + '.canvas', JSON.stringify(data, null, 2));
+    return download((board.title || 'canvas') + '.canvas', JSON.stringify(data, null, 2));
   }
 
   /* ---------- 导入 flomo 导出文件 ---------- */

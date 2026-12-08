@@ -3,6 +3,7 @@
   'use strict';
 
   var bridge = global.RuibuReminders;
+  var ios = global.RuibuMobile && global.RuibuMobile.platform === 'ios' ? global.RuibuMobile : null;
   var list = document.getElementById('todo-list');
   var permissions = document.getElementById('todo-permissions');
   var format = new Intl.DateTimeFormat('zh-CN', {
@@ -45,6 +46,12 @@
       } else {
         permissions.append(button('闹铃声音与通知设置', 'todo-link', function () { bridge.openSettings('notifications'); }));
       }
+    } else if (ios) {
+      permissions.append(element('span', '请允许 RUIBU 通知，并在系统设置中开启声音和横幅。'),
+        button('设置通知', 'todo-link', async function () {
+          try { await ios.request('remindersPermission'); refresh(); }
+          catch (error) { UI.toast('无法打开通知设置'); }
+        }));
     } else {
       permissions.append(element('span', '保留 RUIBU 运行，才能收到此设备上的到点提醒。'));
     }
@@ -253,6 +260,16 @@
       timer = setTimeout(refresh, Math.max(0, next - Date.now()));
       return;
     }
+    if (ios) {
+      var schedule = JSON.stringify(timed.map(function (task) {
+        return { id: task.id, title: task.title, at: task.dueAt };
+      }));
+      try {
+        if (schedule !== lastPayload && await ios.request('reminders', schedule)) lastPayload = schedule;
+      } catch (error) { UI.toast('系统提醒安排失败，请重试'); }
+      timer = setTimeout(refresh, Math.max(0, next - Date.now()));
+      return;
+    }
     var now = Date.now();
     var ready = [];
     var changed = false;
@@ -298,6 +315,17 @@
       if (bridge && bridge.consumeOpenTodos()) openTodos();
     }
     global.addEventListener('ruibu-reminders-resume', resume);
+    if (ios) {
+      var openFromNotification = function () {
+        if (global.__ruibuOpenTodos) {
+          global.__ruibuOpenTodos = false;
+          openTodos();
+        }
+      };
+      global.addEventListener('ruibu-open-todos', openFromNotification);
+      global.addEventListener('ruibu-reminders-resume', function () { lastPayload = undefined; });
+      openFromNotification();
+    }
     document.addEventListener('visibilitychange', function () { if (!document.hidden) resume(); });
     resume();
   }

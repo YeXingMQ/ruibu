@@ -5,3 +5,14 @@ node_modules/
 dist/
 .DS_Store
 Thumbs.db
+mobile/ios/RUIBU.xcodeproj/
+mobile/ios/Web/
+mobile/ios/Info.plist
+mobile/harmony/entry/src/main/resources/rawfile/
+mobile/harmony/AppScope/resources/base/media/app_icon.png
+mobile/harmony/entry/src/main/resources/base/media/launch_icon.png
+mobile/harmony/.hvigor/
+mobile/harmony/**/build/
+mobile/harmony/**/oh_modules/
+mobile/harmony/.idea/
+mobile/harmony/local.properties

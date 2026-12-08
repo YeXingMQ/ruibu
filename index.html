@@ -441,7 +441,7 @@
 <script>
 /* 注册 Service Worker：https 或 localhost 下可用，从而支持「安装到桌面」 */
 (function () {
-  if (!('serviceWorker' in navigator)) return;
+  if (window.RuibuMobile || !('serviceWorker' in navigator)) return;
   var h = location.hostname;
   var secure = location.protocol === 'https:' || h === 'localhost' || h === '127.0.0.1';
   if (!secure) return;
