@@ -4,7 +4,7 @@
 
 **记下材料 → 问清疑点 → 摘录答案 → 用画布梳理关系。**
 
-[下载 Android APK 和 Windows 版](https://github.com/YeXingMQ/ruibu/releases/latest)
+[下载 RUIBU v1.1.0](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.0)
 
 ## 从一条高数笔记开始
 
@@ -19,16 +19,16 @@
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android | 在 GitHub Releases 下载 `RUIBU-版本号.apk`，打开安装。此版要求 Android 7.0 或以上。 |
-| Windows 64 位 | 下载 `RUIBU-版本号-win64.zip`，完整解压后打开 `RUIBU.exe`。也可以运行包里的「安装到本机.cmd」创建快捷方式。 |
-| iPhone 和 iPad | iOS/iPadOS 16 起的适配工程。可从 Xcode 运行，手机测试包需 Apple 签名。 |
-| HarmonyOS NEXT | HarmonyOS 5.0（API 12）起的适配工程。可从 DevEco Studio 构建，真机安装包需鸿蒙签名。 |
+| Android 7.0 及以上 | 下载 `RUIBU-1.1.0.apk`，打开安装。可覆盖安装此前使用相同签名的 RUIBU 版本。 |
+| Windows 64 位 | 下载 `RUIBU-1.1.0-win64.zip`，完整解压后打开 `RUIBU.exe`。也可以运行包里的「安装到本机.cmd」创建快捷方式。 |
+| iOS/iPadOS 16 及以上 | 下载 `RUIBU-1.1.0-iOS-Simulator.zip`，在 Mac 上用 Xcode Simulator 运行。真机安装需 Apple 签名。 |
+| HarmonyOS NEXT 5.0（API 12）及以上 | 下载 `RUIBU-1.1.0-HarmonyOS-unsigned.hap`。真机安装前需使用 DevEco Studio 配置鸿蒙签名。 |
 
 ### iOS 与鸿蒙适配工程
 
 两套工程离线载入 RUIBU 的笔记、画布、关系图、日记与待办。相册、相机和备份导入使用系统选择器，AI 问答配置相同的服务商和模型 ID 后由应用直接连接所选服务商。
 
-[下载移动适配预览的 iOS 模拟器包、鸿蒙未签名 HAP 和源码](https://github.com/YeXingMQ/ruibu/releases/tag/v1.0.14-mobile.1)
+Android、Windows、iOS 模拟器和鸿蒙的构建产物都在 [v1.1.0 发布页](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.0)。笔记、画布、关系图、日记、待办和 AI 问答沿用已有的本机数据格式，可使用 JSON 备份在设备之间迁移。
 
 - **iOS/iPadOS**。在 Mac 安装 Xcode、XcodeGen 和 Node.js。在仓库根目录运行 `node mobile/prepare.mjs ios`，再到 `mobile/ios` 运行 `xcodegen generate`。打开生成的 `RUIBU.xcodeproj`。用 iPhone/iPad 模拟器运行，或在 Xcode 选择自己的开发团队后连接真机。GitHub Actions 提供模拟器构建。
 - **HarmonyOS NEXT**。在仓库根目录运行 `node mobile/prepare.mjs harmony`。用带 HarmonyOS SDK 的 DevEco Studio 打开 `mobile/harmony`。选择模拟器运行，或为测试设备配置签名后安装。GitHub Actions 构建未签名 HAP。适配工程面向原生鸿蒙，能运行安卓应用的旧版鸿蒙设备也可使用 Android APK。

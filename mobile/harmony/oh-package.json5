@@ -1,7 +1,7 @@
 {
   "modelVersion": "5.0.0",
   "name": "ruibu",
-  "version": "1.0.14",
+  "version": "1.1.0",
   "description": "RUIBU for HarmonyOS",
   "license": "MIT",
   "dependencies": {}
