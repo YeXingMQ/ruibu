@@ -37,7 +37,15 @@ jobs:
           xcodebuild -project mobile/ios/RUIBU.xcodeproj -scheme RUIBU \
             -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build/ios CODE_SIGNING_ALLOWED=NO build
+      - name: Archive the simulator app
+        run: |
+          ditto -c -k --keepParent build/ios/Build/Products/Debug-iphonesimulator/RUIBU.app RUIBU-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RUIBU-iOS-Simulator
+          path: RUIBU-iOS-Simulator.zip
       - name: Save and reopen an offline note on iPhone Simulator
+        timeout-minutes: 8
         run: |
           device=$(xcrun simctl list devices available --json | node -e '
             const input = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
@@ -48,10 +56,3 @@ jobs:
           xcodebuild -project mobile/ios/RUIBU.xcodeproj -scheme RUIBU \
             -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/ios \
             -parallel-testing-enabled NO test
-      - name: Archive the simulator app
-        run: |
-          ditto -c -k --keepParent build/ios/Build/Products/Debug-iphonesimulator/RUIBU.app RUIBU-iOS-Simulator.zip
-      - uses: actions/upload-artifact@v4
-        with:
-          name: RUIBU-iOS-Simulator
-          path: RUIBU-iOS-Simulator.zip

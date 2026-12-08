@@ -28,6 +28,8 @@
 
 两套工程离线载入 RUIBU 的笔记、画布、关系图、日记与待办。相册、相机和备份导入使用系统选择器，AI 问答配置相同的服务商和模型 ID 后由应用直接连接所选服务商。
 
+[下载移动适配预览的 iOS 模拟器包、鸿蒙未签名 HAP 和源码](https://github.com/YeXingMQ/ruibu/releases/tag/v1.0.14-mobile.1)
+
 - **iOS/iPadOS**。在 Mac 安装 Xcode、XcodeGen 和 Node.js。在仓库根目录运行 `node mobile/prepare.mjs ios`，再到 `mobile/ios` 运行 `xcodegen generate`。打开生成的 `RUIBU.xcodeproj`。用 iPhone/iPad 模拟器运行，或在 Xcode 选择自己的开发团队后连接真机。GitHub Actions 提供模拟器构建。
 - **HarmonyOS NEXT**。在仓库根目录运行 `node mobile/prepare.mjs harmony`。用带 HarmonyOS SDK 的 DevEco Studio 打开 `mobile/harmony`。选择模拟器运行，或为测试设备配置签名后安装。GitHub Actions 构建未签名 HAP。适配工程面向原生鸿蒙，能运行安卓应用的旧版鸿蒙设备也可使用 Android APK。
 - **提醒**。iOS 在待办页点「设置通知」，允许通知和声音后使用系统本地通知，横幅、声音和振动取决于系统设置。iOS 最多安排最近的 64 条未来提醒。鸿蒙当前提供应用运行时的到点提示。桌面待办小组件目前由 Android 版提供。
