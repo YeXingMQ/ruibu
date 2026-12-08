@@ -1527,6 +1527,9 @@
   /* ---------- 编辑态 ---------- */
   function startEditBlock(el, note, b) {
     el.contentEditable = 'true';
+    el.setAttribute('role', 'textbox');
+    el.setAttribute('aria-multiline', 'true');
+    el.setAttribute('aria-label', '笔记正文');
     el.classList.add('editing');
     el.innerHTML = itemsToEditable(b.items || []);
     el.focus();
@@ -1568,6 +1571,9 @@
     function finish() {
       if (el.__finishEdit !== finish) return;
       el.__finishEdit = null;
+      el.removeAttribute('role');
+      el.removeAttribute('aria-multiline');
+      el.removeAttribute('aria-label');
       el.removeEventListener('input', onInput);
       el.removeEventListener('blur', onBlur);
       el.removeEventListener('keydown', onKey);

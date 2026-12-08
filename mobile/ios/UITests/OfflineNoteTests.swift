@@ -11,14 +11,14 @@ final class OfflineNoteTests: XCTestCase {
         XCTAssertTrue(create.waitForExistence(timeout: 20))
         create.tap()
 
-        let editor = app.webViews.textViews.firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        let back = app.webViews.buttons["返回笔记列表"]
+        XCTAssertTrue(back.waitForExistence(timeout: 15), app.debugDescription)
+        let editor = app.webViews.descendants(matching: .any).matching(identifier: "笔记正文").firstMatch
+        XCTAssertTrue(editor.waitForExistence(timeout: 15), app.debugDescription)
         editor.tap()
         let text = "RUIBU offline note " + String(UUID().uuidString.prefix(8))
         editor.typeText(text)
 
-        let back = app.webViews.buttons["返回笔记列表"]
-        XCTAssertTrue(back.exists)
         back.tap()
         let note = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 10))
