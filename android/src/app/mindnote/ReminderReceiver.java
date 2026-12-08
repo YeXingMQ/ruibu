@@ -84,6 +84,14 @@ public class ReminderReceiver extends BroadcastReceiver {
         return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
+    static synchronized void cancelTask(Context context, String id) {
+        JSONObject tasks = load(context);
+        tasks.remove(id);
+        preferences(context).edit().putString(KEY, tasks.toString()).commit();
+        context.getSystemService(AlarmManager.class).cancel(trigger(context, id));
+        dismiss(context, id);
+    }
+
     private static void schedule(Context context, String id, long at) {
         AlarmManager alarms = context.getSystemService(AlarmManager.class);
         PendingIntent pending = trigger(context, id);

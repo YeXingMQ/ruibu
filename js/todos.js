@@ -9,6 +9,9 @@
     year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false
   });
   var started = false;
+  var filter = 'all';
+  var completeOpen = false;
+  var refreshing = Promise.resolve();
   var timer = 0;
   var lastPayload;
 
@@ -48,20 +51,68 @@
     permissions.hidden = !permissions.childElementCount;
   }
 
+  function dateKey(date) {
+    var pad = function (value) { return String(value).padStart(2, '0'); };
+    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+
+  function offsetDate(days) {
+    var date = new Date();
+    date.setDate(date.getDate() + days);
+    return dateKey(date);
+  }
+
+  function taskDate(task) {
+    return task.dueDate === undefined ? (task.dueAt ? dateKey(new Date(task.dueAt)) : '') : task.dueDate || '';
+  }
+
+  function dateTitle(date) {
+    if (!date) return '未安排日期';
+    if (date === dateKey(new Date())) return '今天';
+    if (date === offsetDate(1)) return '明天';
+    var d = new Date(date + 'T00:00:00');
+    return d.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'short',
+      ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+  }
+
+  function activeTasks() {
+    return Store.state.todos.filter(function (task) { return !task.doneAt; }).sort(function (a, b) {
+      return (taskDate(a) || '9999').localeCompare(taskDate(b) || '9999') || b.updatedAt - a.updatedAt;
+    });
+  }
+
   function render() {
     renderPermissions();
     list.replaceChildren();
-    var tasks = Store.state.todos;
-    var active = tasks.filter(function (task) { return !task.doneAt; });
-    var completed = tasks.filter(function (task) { return task.doneAt; });
-    active.sort(function (a, b) { return (a.dueAt || Infinity) - (b.dueAt || Infinity) || b.updatedAt - a.updatedAt; });
-    completed.sort(function (a, b) { return b.doneAt - a.doneAt; });
-    if (!active.length) list.append(element('p', '没有未完成的待办', 'todo-empty'));
-    active.forEach(function (task) { list.append(taskRow(task)); });
+    var today = dateKey(new Date());
+    var active = activeTasks().filter(function (task) {
+      var date = taskDate(task);
+      if (filter === 'today') return date && date <= today;
+      if (filter === 'upcoming') return date && date > today;
+      return true;
+    });
+    if (!active.length) list.append(element('p', filter === 'all' ? '没有未完成的待办' :
+      filter === 'today' ? '今天没有待办' : '没有即将到期的待办', 'todo-empty'));
+    var previous, group;
+    active.forEach(function (task) {
+      var date = taskDate(task);
+      var key = date && date < today ? 'overdue' : date;
+      if (key !== previous) {
+        group = element('section', '', 'todo-group');
+        group.append(element('h2', key === 'overdue' ? '已逾期' : dateTitle(date)));
+        list.append(group);
+        previous = key;
+      }
+      group.append(taskRow(task));
+    });
+    if (filter !== 'all') return;
+    var completed = Store.state.todos.filter(function (task) { return task.doneAt; });
     if (completed.length) {
       var section = element('details', '', 'todo-completed');
+      section.open = completeOpen;
+      section.addEventListener('toggle', function () { completeOpen = section.open; });
       section.append(element('summary', '已完成（' + completed.length + '）'));
-      completed.forEach(function (task) { section.append(taskRow(task)); });
+      completed.sort(function (a, b) { return b.doneAt - a.doneAt; }).forEach(function (task) { section.append(taskRow(task)); });
       list.append(section);
     }
   }
@@ -77,11 +128,14 @@
       task.updatedAt = Date.now();
       save();
     });
-    var overdue = !task.doneAt && task.dueAt && task.dueAt <= Date.now();
+    var date = taskDate(task);
+    var overdue = !task.doneAt && date && date < dateKey(new Date());
     var info = element('div', '', 'todo-info');
     info.append(element('div', task.title, 'todo-title'));
-    info.append(element('span', task.dueAt ? (overdue ? '已到期 · ' : '') + format.format(task.dueAt) : '无时间限制',
-      overdue ? 'todo-overdue' : 'todo-time'));
+    var meta = [];
+    if (date) meta.push(dateTitle(date) + '截止');
+    if (task.dueAt) meta.push('提醒 ' + format.format(task.dueAt));
+    if (meta.length) info.append(element('span', meta.join(' · '), overdue ? 'todo-overdue' : 'todo-time'));
     var actions = element('div', '', 'todo-actions');
     actions.append(button('编辑', 'todo-link', function () { edit(task); }),
       button('删除', 'todo-link', async function () {
@@ -102,19 +156,29 @@
     title.placeholder = '要做什么？';
     title.value = task ? task.title : '';
     title.setAttribute('aria-label', '待办内容');
-    var dateLabel = element('label', '提醒时间（留空则无时间限制）');
-    var date = element('input');
-    date.type = 'datetime-local';
-    date.step = 60;
+    var dateLabel = element('label', '截止日期');
+    var deadline = element('input');
+    deadline.type = 'date';
+    deadline.value = task ? taskDate(task) : suggestedDate() || '';
+    dateLabel.append(deadline);
+    var quick = element('div', '', 'todo-date-shortcuts');
+    quick.append(button('今天', '', function () { deadline.value = offsetDate(0); }),
+      button('明天', '', function () { deadline.value = offsetDate(1); }),
+      button('下周', '', function () { deadline.value = offsetDate(7); }),
+      button('清除日期', '', function () { deadline.value = ''; }));
+    var reminderLabel = element('label', '提醒时间（可选）');
+    var reminder = element('input');
+    reminder.type = 'datetime-local';
+    reminder.step = 60;
     if (task && task.dueAt) {
       var local = new Date(task.dueAt);
-      date.value = new Date(task.dueAt - local.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      reminder.value = new Date(task.dueAt - local.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     }
-    dateLabel.append(date);
-    var clearDate = button('清空时间', 'todo-link todo-clear-date', function () { date.value = ''; });
+    reminderLabel.append(reminder);
+    var clearReminder = button('清除提醒', 'todo-link todo-clear-date', function () { reminder.value = ''; });
     var error = element('p', '', 'todo-overdue');
     error.setAttribute('role', 'alert');
-    fields.append(title, dateLabel, clearDate, error);
+    fields.append(title, dateLabel, quick, reminderLabel, clearReminder, error);
     UI.modal({
       title: task ? '编辑待办' : '新建待办',
       bodyNode: fields,
@@ -122,12 +186,12 @@
         { label: '取消', value: null },
         { label: '保存', cls: 'primary', onClick: function () {
           if (!title.value.trim()) { error.textContent = '请输入待办内容'; return false; }
-          var dueAt = date.value ? new Date(date.value).getTime() : null;
+          var dueAt = reminder.value ? new Date(reminder.value).getTime() : null;
           if (dueAt !== null && (!Number.isFinite(dueAt) || dueAt <= Date.now() && (!task || task.dueAt !== dueAt))) {
             error.textContent = '请选择以后的提醒时间，或清空时间。';
             return false;
           }
-          return { title: title.value.trim(), dueAt: dueAt };
+          return { title: title.value.trim(), dueDate: deadline.value || null, dueAt: dueAt };
         } }
       ]
     }).then(function (result) {
@@ -149,6 +213,36 @@
 
   function refresh() {
     if (!started) return;
+    refreshing = refreshing.then(refreshTasks).catch(function () { UI.toast('待办同步失败，请重试'); });
+  }
+
+  async function refreshTasks() {
+    clearTimeout(timer);
+    if (bridge && bridge.widgetCompletions) {
+      try {
+        var completions = JSON.parse(bridge.widgetCompletions());
+        var persist = false;
+        if (Object.keys(completions).length) lastPayload = undefined;
+        for (var task of Store.state.todos) {
+          var at = completions[task.id];
+          if (!at || at < task.updatedAt) continue;
+          if (!task.doneAt) task.doneAt = task.updatedAt = at;
+          if (task.doneAt === at) persist = true;
+        }
+        if (persist) await Store.saveNow();
+        var items = activeTasks().map(function (task) {
+          return { id: task.id, title: task.title, date: taskDate(task) };
+        });
+        if (!bridge.publishWidget(JSON.stringify(items), JSON.stringify(completions))) {
+          throw new Error('Widget synchronization failed');
+        }
+      } catch (error) {
+        console.warn('桌面待办同步失败', error);
+      }
+    }
+    var midnight = new Date();
+    midnight.setHours(24, 0, 1, 0);
+    var next = midnight.getTime();
     if (App.tab === 'todos') render();
     var timed = Store.state.todos.filter(function (task) { return !task.doneAt && task.dueAt; });
     if (bridge) {
@@ -156,11 +250,10 @@
         return { id: task.id, title: task.title, at: task.dueAt };
       }));
       if (payload !== lastPayload && bridge.replace(payload)) lastPayload = payload;
+      timer = setTimeout(refresh, Math.max(0, next - Date.now()));
       return;
     }
-    clearTimeout(timer);
     var now = Date.now();
-    var next = Infinity;
     var ready = [];
     var changed = false;
     timed.forEach(function (task) {
@@ -175,9 +268,31 @@
     if (next < Infinity) timer = setTimeout(refresh, Math.min(2147483647, Math.max(0, next - Date.now())));
   }
 
+  function suggestedDate() {
+    return filter === 'today' ? offsetDate(0) : filter === 'upcoming' ? offsetDate(1) : null;
+  }
+
   function init(openTodos) {
     started = true;
     document.getElementById('todo-add').addEventListener('click', function () { edit(null); });
+    var filters = document.getElementById('todo-filters');
+    filters.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-todo-filter]');
+      if (!button) return;
+      filter = button.dataset.todoFilter;
+      for (var item of filters.children) item.setAttribute('aria-pressed', String(item === button));
+      render();
+    });
+    var quick = document.getElementById('todo-quick-title');
+    document.getElementById('todo-quick').addEventListener('submit', function (event) {
+      event.preventDefault();
+      var title = quick.value.trim();
+      if (!title) return;
+      Store.state.todos.push({ id: Store.uid('todo_'), title: title, dueDate: suggestedDate(),
+        dueAt: null, doneAt: null, updatedAt: Date.now() });
+      quick.value = '';
+      save();
+    });
     function resume() {
       refresh();
       if (bridge && bridge.consumeOpenTodos()) openTodos();

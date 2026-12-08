@@ -72,8 +72,56 @@
     return mime === file.type ? file : file.slice(0, file.size, mime);
   }
 
+  function hasImageDetail(canvas) {
+    var sample = document.createElement('canvas');
+    sample.width = sample.height = 12;
+    var context = sample.getContext('2d', { willReadFrequently: true });
+    context.drawImage(canvas, 0, 0, 12, 12);
+    var pixels = context.getImageData(0, 0, 12, 12).data;
+    return pixels.some(function (value, index) {
+      return index % 4 !== 3 && Math.abs(value - pixels[index % 4]) > 4;
+    });
+  }
+
+  function makeThumbnail(img, w, h) {
+    if (Math.max(w, h) <= 384) return '';
+    try {
+      var cv = document.createElement('canvas');
+      cv.width = cv.height = 256;
+      var ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, 256, 256);
+      var side = Math.min(w, h);
+      var y = h / w >= 2 ? 0 : (h - side) / 2;
+      ctx.drawImage(img, (w - side) / 2, y, side, side, 0, 0, 256, 256);
+      return hasImageDetail(cv) ? cv.toDataURL('image/jpeg', 0.84) : '';
+    } catch (unsupported) {
+      return '';
+    }
+  }
+
+  async function previewImage(blob, img, w, h) {
+    var preview = makeThumbnail(img, w, h);
+    if (preview || Math.max(w, h) <= 384 || typeof createImageBitmap !== 'function') return preview;
+    var bitmap;
+    try {
+      var side = Math.min(w, h);
+      var y = h / w >= 2 ? 0 : Math.floor((h - side) / 2);
+      bitmap = await createImageBitmap(blob, Math.floor((w - side) / 2), y, side, side,
+        { resizeWidth: 256, resizeHeight: 256, resizeQuality: 'medium' });
+      var cv = document.createElement('canvas');
+      cv.width = cv.height = 256;
+      cv.getContext('2d').drawImage(bitmap, 0, 0);
+      return hasImageDetail(cv) ? cv.toDataURL('image/jpeg', 0.84) : '';
+    } catch (unsupported) {
+      return '';
+    } finally {
+      if (bitmap) bitmap.close();
+    }
+  }
+
   /** 普通照片限制长边。长截图保留原图，便于在预览里读清文字。 */
-  async function prepareImage(file, maxDim) {
+  async function prepareImage(file, maxDim, thumbnail) {
     maxDim = maxDim || 1600;
     var blob = await imageBlob(file);
     var url = URL.createObjectURL(blob);
@@ -82,25 +130,32 @@
       var w = img.naturalWidth, h = img.naturalHeight;
       if (!w || !h) throw new Error('Invalid image dimensions');
       var ratio = Math.max(w, h) / Math.min(w, h);
-      if (ratio >= 3 || blob.size < 420 * 1024 &&
-          (Math.max(w, h) <= maxDim || blob.type !== 'image/jpeg')) {
-        return { src: await readFileAsDataURL(blob), w: w, h: h };
+      var preview = thumbnail ? await previewImage(blob, img, w, h) : '';
+      if (ratio >= 3 || blob.size < 420 * 1024 && Math.max(w, h) <= 4096) {
+        return { src: await readFileAsDataURL(blob), w: w, h: h, preview: preview };
       }
 
-      var scale = Math.min(1, maxDim / Math.max(w, h));
-      var cv = document.createElement('canvas');
-      cv.width = Math.max(1, Math.round(w * scale));
-      cv.height = Math.max(1, Math.round(h * scale));
-      var ctx = cv.getContext('2d');
-      ctx.fillStyle = '#0b0d11';
-      ctx.fillRect(0, 0, cv.width, cv.height);
-      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      // WebView 在解码压力较大时有时只绘制出 Canvas 的底色。
+      try {
+        var scale = Math.min(1, maxDim / Math.max(w, h));
+        var cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(w * scale));
+        cv.height = Math.max(1, Math.round(h * scale));
+        var ctx = cv.getContext('2d');
+        ctx.fillStyle = '#0b0d11';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
 
-      var encoded = await new Promise(function (resolve) { cv.toBlob(resolve, 'image/jpeg', 0.84); });
-      if (encoded && encoded.size < blob.size) {
-        return { src: await readFileAsDataURL(encoded), w: cv.width, h: cv.height };
+        if (hasImageDetail(cv)) {
+          var encoded = await new Promise(function (resolve) { cv.toBlob(resolve, 'image/jpeg', 0.84); });
+          if (encoded && encoded.size < blob.size) {
+            return { src: await readFileAsDataURL(encoded), w: cv.width, h: cv.height, preview: preview };
+          }
+        }
+      } catch (error) {
+        // 原图已成功解码，压缩或读回失败时仍可保存原始文件。
       }
-      return { src: await readFileAsDataURL(blob), w: w, h: h };
+      return { src: await readFileAsDataURL(blob), w: w, h: h, preview: preview };
     } finally {
       URL.revokeObjectURL(url);
     }
@@ -110,10 +165,15 @@
 
   /** 新增图片，返回 imageId */
   async function addImage(file) {
-    var prepared = await prepareImage(file);
+    var prepared = await prepareImage(file, null, true);
     var id = uid('img_');
     await DB.set('images', id, prepared.src);
     imgCache[id] = prepared.src;
+    if (prepared.preview) {
+      var key = 'thumb:' + id;
+      imgCache[key] = prepared.preview;
+      await DB.set('images', key, prepared.preview).catch(function () { /* 原图已保存 */ });
+    }
     imgSizes.set(id, { w: prepared.w, h: prepared.h });
     return id;
   }
@@ -587,6 +647,7 @@
       if (existing && existing.updatedAt > task.updatedAt) return;
       tasks.set(task.id, {
         id: task.id, title: task.title.trim().slice(0, 160),
+        ...(task.dueDate !== undefined ? { dueDate: /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate || '') ? task.dueDate : null } : {}),
         dueAt: Number.isFinite(task.dueAt) && task.dueAt > 0 ? task.dueAt : null,
         doneAt: Number.isFinite(task.doneAt) && task.doneAt > 0 ? task.doneAt : null,
         remindedAt: task.remindedAt === task.dueAt ? task.remindedAt : null,
@@ -726,6 +787,7 @@
 
     addImage: addImage,
     getImage: getImage,
+    getThumbnail: function (id) { return imgCache['thumb:' + id] || getImage(id); },
     imageSize: function (id) { return imgSizes.get(id); },
     compressImage: compressImage,
     readFileAsDataURL: readFileAsDataURL,

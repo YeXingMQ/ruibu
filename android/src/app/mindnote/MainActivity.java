@@ -142,6 +142,11 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    static void refreshTodosFromWidget() {
+        MainActivity activity = foreground.get();
+        if (activity != null && !activity.isFinishing()) activity.reminderStateChanged();
+    }
+
     static boolean showForegroundReminder(String id, String title) {
         MainActivity activity = foreground.get();
         if (activity == null || activity.isFinishing()) return false;

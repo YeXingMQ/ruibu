@@ -179,7 +179,7 @@
         return;
       }
       if (it.t === 'img') {
-        var src = (global.Store && global.Store.getImage) ? global.Store.getImage(it.imageId) : '';
+        var src = (global.Store && global.Store.getThumbnail) ? global.Store.getThumbnail(it.imageId) : '';
         html += '<span class="inline-img" data-drop-item="' + i + '" data-iid="' + esc(it.imageId) + '">' +
           '<img src="' + esc(src) + '" draggable="false" alt=""></span>';
         return;

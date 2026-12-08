@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.0.12';
+  var BUILD = '1.0.13';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -264,7 +264,7 @@
       thumbs.dataset.n = imgs.length >= 4 ? '4' : String(imgs.length);
       imgs.slice(0, 6).forEach(function (b) {
         var im = document.createElement('img');
-        im.src = Store.getImage(b.imageId);
+        im.src = Store.getThumbnail(b.imageId);
         im.loading = 'lazy';
         im.draggable = false;
         im.addEventListener('click', function (e) {
@@ -1509,7 +1509,7 @@
     img.className = 'inline-img-el';
     img.dataset.iid = iid;
     img.dataset.w = w;
-    img.src = Store.getImage(iid);
+    img.src = Store.getThumbnail(iid);
     img.contentEditable = 'false';
     img.draggable = false;
     var sel = window.getSelection();
@@ -1594,7 +1594,7 @@
       if (it.t === 'img') {
         var w = it.w || 130;
         return '<img class="inline-img-el" contenteditable="false" draggable="false" data-iid="' + RUIBU.esc(it.imageId) + '" data-w="' + w +
-          '" src="' + Store.getImage(it.imageId) + '">';
+          '" src="' + Store.getThumbnail(it.imageId) + '">';
       }
       return '';
     }).join('');
@@ -1863,7 +1863,8 @@
       cell.dataset.bid = b.id;
 
       var img = document.createElement('img');
-      img.src = Store.getImage(b.imageId);
+      img.src = Store.getThumbnail(b.imageId);
+      img.loading = 'lazy';
       img.dataset.iid = b.imageId;
       img.draggable = false;
       cell.appendChild(img);
@@ -3003,7 +3004,7 @@
           dz.className = 'dz';
           imgs.slice(0, 6).forEach(function (b) {
             var im = document.createElement('img');
-            im.src = Store.getImage(b.imageId);
+            im.src = Store.getThumbnail(b.imageId);
             im.loading = 'lazy';
             im.draggable = false;
             dz.appendChild(im);
@@ -3439,7 +3440,7 @@
       img.alt = '';
       img.decoding = 'async';
       img.draggable = false;
-      img.src = Store.getImage(id);
+      img.src = Store.getThumbnail(id);
       tile.appendChild(img);
     } else {
       tile.textContent = '读取失败';

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:paddingHorizontal="14dp" android:paddingVertical="7dp"
+    android:background="@drawable/todo_widget_background">
+    <TextView android:id="@+id/widget_title" android:layout_width="match_parent"
+        android:layout_height="34dp" android:gravity="center_vertical"
+        android:text="RUIBU · 待办" android:textSize="15sp"
+        android:textColor="#196448" android:textStyle="bold" />
+    <TextView android:id="@+id/widget_empty" android:layout_width="match_parent"
+        android:layout_height="56dp" android:gravity="center_vertical"
+        android:text="点击打开待办" android:textSize="14sp" android:textColor="#59675F" />
+    <LinearLayout android:id="@+id/widget_rows" android:layout_width="match_parent"
+        android:layout_height="wrap_content" android:orientation="vertical" />
+</LinearLayout>

@@ -187,6 +187,15 @@
           </button>
         </div>
         <div id="todo-permissions" class="todo-permissions" hidden></div>
+        <form class="todo-quick" id="todo-quick">
+          <input id="todo-quick-title" placeholder="添加一项待办…" aria-label="快速添加待办" maxlength="160" required>
+          <button type="submit" class="todo-link">添加</button>
+        </form>
+        <div class="todo-filters" id="todo-filters" role="group" aria-label="筛选待办">
+          <button type="button" data-todo-filter="all" aria-pressed="true">全部</button>
+          <button type="button" data-todo-filter="today" aria-pressed="false">今天</button>
+          <button type="button" data-todo-filter="upcoming" aria-pressed="false">即将到期</button>
+        </div>
         <div id="todo-list"></div>
       </div>
     </section>

@@ -11,6 +11,14 @@ public final class ReminderBridge {
         return ReminderReceiver.replace(activity.getApplicationContext(), payload);
     }
 
+    @JavascriptInterface public String widgetCompletions() {
+        return TodoWidget.completions(activity.getApplicationContext());
+    }
+
+    @JavascriptInterface public boolean publishWidget(String tasks, String acknowledged) {
+        return TodoWidget.publish(activity.getApplicationContext(), tasks, acknowledged);
+    }
+
     @JavascriptInterface public String status() {
         return "{\"notifications\":" + ReminderReceiver.notificationsAllowed(activity)
                 + ",\"exact\":" + ReminderReceiver.exactAllowed(activity)
