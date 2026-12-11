@@ -4,7 +4,7 @@
 
 **记下材料 → 问清疑点 → 摘录答案 → 用画布梳理关系。**
 
-[下载 Android APK](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.2/01-RUIBU-1.1.2.apk) · [下载 Windows 64 位安装包](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.2/02-RUIBU-1.1.2-win64-Setup.exe) · [查看 v1.1.2 全部下载](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.2)
+[下载 Android APK](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.2/01-RUIBU-1.1.2.apk) · [下载 Windows 64 位安装包](https://github.com/YeXingMQ/ruibu/releases/latest/download/02-RUIBU-Windows-Setup.exe) · [查看最新发布](https://github.com/YeXingMQ/ruibu/releases/latest)
 
 ## 从一条高数笔记开始
 
@@ -20,7 +20,7 @@
 | 平台 | 使用方法 |
 | --- | --- |
 | Android 7.0 及以上 | 下载 `01-RUIBU-1.1.2.apk`，打开安装。可覆盖安装此前使用相同签名的 RUIBU 版本。 |
-| Windows 64 位 | 双击 `02-RUIBU-1.1.2-win64-Setup.exe` 安装，桌面和开始菜单会自动出现绿色 RUIBU 快捷方式。分享给朋友时只需发送这个 EXE。便携 ZIP 完整解压后可运行 `RUIBU.exe`。 |
+| Windows 64 位 | 双击 `02-RUIBU-Windows-Setup.exe`。首次安装可点「浏览」选择磁盘或文件夹。已安装时会默认选中原目录，关闭 RUIBU 后点「覆盖升级」即可保留笔记。安装后可从桌面或开始菜单打开。 |
 | iOS/iPadOS 16 及以上 | `RUIBU-1.1.2-iOS-unsigned.ipa` 是待签名的真机包。`RUIBU-1.1.2-iOS-Simulator.zip` 可在 Mac 上用 Xcode Simulator 运行。 |
 | HarmonyOS NEXT 5.0（API 12）及以上 | 下载 `RUIBU-1.1.2-HarmonyOS-unsigned.hap`。真机安装前需使用 DevEco Studio 配置鸿蒙签名。 |
 
@@ -30,7 +30,9 @@
 
 四个平台的构建产物都在 [v1.1.2 发布页](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.2)。笔记、画布、关系图、日记、待办和 AI 问答沿用已有的本机数据格式，可使用 JSON 备份在设备之间迁移。
 
-Windows Setup 使用 `desktop/windows/build-setup.ps1`，输入已打包的 `win-unpacked` 目录、版本号和输出目录，默认使用脚本同目录的 RUIBU 图标。安装目录为 `%LOCALAPPDATA%\Programs\RUIBU`，原有笔记继续使用 `%APPDATA%\mindnote-desktop`。
+Windows 默认安装到 `%LOCALAPPDATA%\Programs\RUIBU`。应用记住上次的安装位置，笔记保存在 `%APPDATA%\mindnote-desktop`。朋友可保存本页顶部的 Windows 下载链接，更新时从那里下载最新版，运行同一个安装程序覆盖升级。便携 ZIP 完整解压后可运行 `RUIBU.exe`。
+
+Windows Setup 使用 `desktop/windows/build-setup.ps1`，输入已打包的 `win-unpacked` 目录、版本号和输出目录，默认使用脚本同目录的 RUIBU 图标。发布新版时使用 `02-RUIBU-Windows-Setup.exe` 作为附件名称，方便继续使用固定下载链接。
 
 - **iOS/iPadOS**。在 Mac 安装 Xcode、XcodeGen 和 Node.js。在仓库根目录运行 `node mobile/prepare.mjs ios`，再到 `mobile/ios` 运行 `xcodegen generate`。打开生成的 `RUIBU.xcodeproj`。用 iPhone/iPad 模拟器运行，或在 Xcode 选择自己的开发团队后连接真机。GitHub Actions 提供模拟器构建。
 - **HarmonyOS NEXT**。在仓库根目录运行 `node mobile/prepare.mjs harmony`。用带 HarmonyOS SDK 的 DevEco Studio 打开 `mobile/harmony`。选择模拟器运行，或为测试设备配置签名后安装。GitHub Actions 构建未签名 HAP。适配工程面向原生鸿蒙，能运行安卓应用的旧版鸿蒙设备也可使用 Android APK。
