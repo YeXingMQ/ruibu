@@ -4,7 +4,7 @@
 
 **记下材料 → 问清疑点 → 摘录答案 → 用画布梳理关系。**
 
-[下载 RUIBU v1.1.0](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.0)
+[下载 Android APK](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.1/01-RUIBU-1.1.1.apk) · [下载 Windows 64 位版](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.1/02-RUIBU-1.1.1-win64.zip) · [查看 v1.1.1 全部下载](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.1)
 
 ## 从一条高数笔记开始
 
@@ -19,16 +19,16 @@
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android 7.0 及以上 | 下载 `RUIBU-1.1.0.apk`，打开安装。可覆盖安装此前使用相同签名的 RUIBU 版本。 |
-| Windows 64 位 | 下载 `RUIBU-1.1.0-win64.zip`，完整解压后打开 `RUIBU.exe`。也可以运行包里的「安装到本机.cmd」创建快捷方式。 |
-| iOS/iPadOS 16 及以上 | `RUIBU-1.1.0-iOS-unsigned.ipa` 是待签名的真机包。`RUIBU-1.1.0-iOS-Simulator.zip` 可在 Mac 上用 Xcode Simulator 运行。 |
-| HarmonyOS NEXT 5.0（API 12）及以上 | 下载 `RUIBU-1.1.0-HarmonyOS-unsigned.hap`。真机安装前需使用 DevEco Studio 配置鸿蒙签名。 |
+| Android 7.0 及以上 | 下载 `01-RUIBU-1.1.1.apk`，打开安装。可覆盖安装此前使用相同签名的 RUIBU 版本。 |
+| Windows 64 位 | 下载 `02-RUIBU-1.1.1-win64.zip`，完整解压后打开 `RUIBU.exe`。也可以运行包里的「安装到本机.cmd」创建快捷方式。 |
+| iOS/iPadOS 16 及以上 | `RUIBU-1.1.1-iOS-unsigned.ipa` 是待签名的真机包。`RUIBU-1.1.1-iOS-Simulator.zip` 可在 Mac 上用 Xcode Simulator 运行。 |
+| HarmonyOS NEXT 5.0（API 12）及以上 | 下载 `RUIBU-1.1.1-HarmonyOS-unsigned.hap`。真机安装前需使用 DevEco Studio 配置鸿蒙签名。 |
 
 ### iOS 与鸿蒙适配工程
 
 两套工程离线载入 RUIBU 的笔记、画布、关系图、日记与待办。相册、相机和备份导入使用系统选择器，AI 问答配置相同的服务商和模型 ID 后由应用直接连接所选服务商。
 
-四个平台的构建产物都在 [v1.1.0 发布页](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.0)。笔记、画布、关系图、日记、待办和 AI 问答沿用已有的本机数据格式，可使用 JSON 备份在设备之间迁移。
+四个平台的构建产物都在 [v1.1.1 发布页](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.1)。笔记、画布、关系图、日记、待办和 AI 问答沿用已有的本机数据格式，可使用 JSON 备份在设备之间迁移。
 
 - **iOS/iPadOS**。在 Mac 安装 Xcode、XcodeGen 和 Node.js。在仓库根目录运行 `node mobile/prepare.mjs ios`，再到 `mobile/ios` 运行 `xcodegen generate`。打开生成的 `RUIBU.xcodeproj`。用 iPhone/iPad 模拟器运行，或在 Xcode 选择自己的开发团队后连接真机。GitHub Actions 提供模拟器构建。
 - **HarmonyOS NEXT**。在仓库根目录运行 `node mobile/prepare.mjs harmony`。用带 HarmonyOS SDK 的 DevEco Studio 打开 `mobile/harmony`。选择模拟器运行，或为测试设备配置签名后安装。GitHub Actions 构建未签名 HAP。适配工程面向原生鸿蒙，能运行安卓应用的旧版鸿蒙设备也可使用 Android APK。
@@ -38,6 +38,7 @@
 ## 常用操作
 
 - **笔记和图片**。在编辑器底栏选相册或拍照，批量图片按所选顺序加到笔记末尾，加入处会显示进度。编辑正文时单独加入一张可放在光标处。需要在图片间补写时，点笔记底栏的「插入」，再点任一图片，可在它后面写文字或插入空行。手机长按、电脑按住图片可拖动排序，点缩略图右上角的 × 需确认才会删除。
+- **电脑粘贴图片**。在正文用 `Ctrl+V` 粘贴剪贴板里的截图或图片。图片会插在光标处并随笔记保存，粘贴过程中可以继续输入或切换笔记。
 - **查看原图**。在笔记里打开图片后，左右滑动可按正文顺序切换；从画布打开图片后，上下左右滑动可切换到对应方向最近的图片。切换时相邻图片会跟随手指滑入，短距离拖动后松手会回到当前图。双指放大后可拖动查看细节，恢复适应屏幕后可继续切图。横屏预览会重新适应屏幕大小。Android 可导入 PNG、JPEG、WebP 长截图，保留原分辨率，点开后可从顶部往下拖着看。 长截图和较小的裁剪截图保留原始文件，新导入的截图优先使用独立缩略图。
 - **标签**。点底栏 `#` 选择已有标签，或选「输入新标签」。输入 `#标签名` 后按空格即可生成标签块。
 - **笔记关系图**。同标签的笔记自动连到标签节点，缩小时仍显示标签名。点「建立关联」可连接笔记或标签。标签可设为普通关联，也可指定哪个是主标签、哪个是副标签。横滑标签栏选择筛选范围，选主标签时会带上各级副标签及其笔记。「隐藏孤立标签」会收起仅含一条笔记的标签及其笔记，同时属于其他可见标签组的笔记会留在图中。点「全部标签」可返回总览。图面支持平移、缩放和局部查看。

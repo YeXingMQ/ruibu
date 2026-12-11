@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.1.0';
+  var BUILD = '1.1.1';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -1504,7 +1504,7 @@
     renderAll();
   }
 
-  function insertImgAtRange(range, iid, w) {
+  function editableImage(iid, w) {
     var img = document.createElement('img');
     img.className = 'inline-img-el';
     img.dataset.iid = iid;
@@ -1512,6 +1512,11 @@
     img.src = Store.getThumbnail(iid);
     img.contentEditable = 'false';
     img.draggable = false;
+    return img;
+  }
+
+  function insertImgAtRange(range, iid, w) {
+    var img = editableImage(iid, w);
     var sel = window.getSelection();
     if (sel) { sel.removeAllRanges(); sel.addRange(range.cloneRange()); }
     range.deleteContents();
@@ -1627,7 +1632,12 @@
           dropOffset = buf.length;
           continue;
         }
-        if (n.tagName === 'IMG') {
+        var paste = imagePasteTargets.get(n);
+        if (paste) {
+          paste.offset = items.reduce(function (offset, item) { return offset + itemLength(item); }, buf.length);
+          continue;
+        }
+        if (n.tagName === 'IMG' && n.dataset.iid) {
           flush();
           items.push({ t: 'img', imageId: n.dataset.iid, w: parseInt(n.dataset.w || n.style.width || 130, 10) || 130 });
           continue;
@@ -2100,10 +2110,10 @@
   }
 
   /** 图片插进当前笔记：有正在编辑的块就插在光标处，否则追加一个新块 */
-  function imageInsertTarget(noteId) {
+  function imageInsertTarget(noteId, allowEmpty) {
     var ab = App.activeBlock;
     if (!ab || ab.note.id !== noteId || !ab.el.isConnected || !ab.el.isContentEditable) return null;
-    if (!serializeBlock(ab.el).some(function (item) {
+    if (!allowEmpty && !serializeBlock(ab.el).some(function (item) {
       return item.t === 'tag' || item.t === 'text' && item.v.trim();
     })) return null;
     var sel = window.getSelection();
@@ -2118,6 +2128,7 @@
 
   function insertImagesIntoNote(note, ids, target) {
     if (!note || !ids.length) return;
+    if (target && target.pasteMarker && insertPastedImages(note, ids, target)) return;
     var ab = App.activeBlock;
     var editing = ab && ab.note.id === note.id && ab.el.isConnected && ab.el.isContentEditable;
     if (target && editing && ids.length === 1 && target.editor === ab.el &&
@@ -3297,18 +3308,31 @@
     if (!App.composeDraft) return;
     var id = App.composeDraft;
     App.composeDraft = null;
+    var pending = imageImportCommits.get('note:' + id);
+    if (pending) {
+      pending.then(function () {
+        if (App.noteId !== id && discardEmptyDraft(id)) renderAll();
+      });
+      return;
+    }
+    discardEmptyDraft(id);
+  }
+
+  function discardEmptyDraft(id) {
     var n = Store.getNote(id);
-    if (!n) return;
+    if (!n) return false;
     var empty = !(n.blocks || []).some(function (b) {
-      if (b.type === 'image') return true;
+      if (b.type === 'image') return !!b.imageId;
       return (b.items || []).some(function (it) {
-        return it.t === 'img' || it.t === 'tag' || (it.t === 'text' && (it.v || '').trim());
+        return it.t === 'img' && it.imageId || it.t === 'tag' ||
+          it.t === 'text' && (it.v || '').replace(/\u200b/g, '').trim();
       });
     });
     if (empty) {
       Store.deleteNote(id);
       Store.saveNow();
     }
+    return empty;
   }
 
   /* ================= 图片处理（多选 / 拖拽） ================= */
@@ -3323,6 +3347,7 @@
 
   var imageImports = new Set();
   var imageImportCommits = new Map();
+  var imagePasteTargets = new Map();
   var imageFileQueue = [];
   var imageWorkers = 0;
 
@@ -3392,7 +3417,7 @@
     status.className = 'img-import-status';
     status.setAttribute('role', 'status');
     var label = document.createElement('span');
-    label.textContent = '正在加入图片';
+    label.textContent = request.clipboard ? '正在粘贴图片' : '正在加入图片';
     var count = document.createElement('span');
     count.className = 'img-import-count';
     count.setAttribute('aria-hidden', 'true');
@@ -3453,11 +3478,72 @@
     }
   }
 
-  /* 相册 / 拍照 / 外部拖放共用，按选择顺序保存。 */
+  function itemLength(item) {
+    return item.t === 'text' ? item.v.length : 1;
+  }
+
+  function reservePastePosition(noteId) {
+    var target = imageInsertTarget(noteId, true);
+    if (!target) return null;
+    var marker = document.createElement('span');
+    marker.hidden = true;
+    target.pasteMarker = marker;
+    imagePasteTargets.set(marker, target);
+    // 留下选中的文字，并把粘贴位置和用户接下来输入的位置分开。
+    target.range.collapse(false);
+    target.range.insertNode(marker);
+    var tail = document.createTextNode('\u200b');
+    marker.after(tail);
+    var selection = window.getSelection();
+    if (selection) selection.collapse(tail, 1);
+    serializeBlock(target.editor);
+    return target;
+  }
+
+  function insertPastedImages(note, ids, target) {
+    var block = note.blocks.find(function (item) { return item.id === target.block.id; });
+    if (!block || block.type !== 'text') return false;
+
+    var active = App.activeBlock;
+    if (active && active.el === target.editor && active.el.contains(target.pasteMarker)) {
+      target.pasteMarker.replaceWith(...ids.map(function (id) { return editableImage(id, 130); }));
+      saveBlockEdits(active.el, note, block, true);
+      return true;
+    }
+
+    // 离开编辑器后，用保存正文时记录的位置写回原笔记。
+    if (active && active.note.id === note.id && active.block.id === block.id) active.el.__finishEdit();
+    var offset = target.offset;
+    var index = 0;
+    var items = block.items.slice();
+    while (index < items.length && offset >= itemLength(items[index])) offset -= itemLength(items[index++]);
+    var images = ids.map(function (id) { return { t: 'img', imageId: id, w: 130 }; });
+    var split = items[index];
+    if (offset > 0 && split && split.t === 'text') {
+      items.splice(index, 1, { t: 'text', v: split.v.slice(0, offset) }, ...images,
+        { t: 'text', v: split.v.slice(offset) });
+    } else {
+      items.splice(index, 0, ...images);
+    }
+    block.items = items;
+    imagePasteTargets.forEach(function (other) {
+      if (other !== target && other.block === target.block && other.offset >= target.offset) other.offset += ids.length;
+    });
+    Store.setBlocks(note.id, note.blocks);
+    if (App.noteId === note.id) {
+      var editor = Array.from($('note-blocks').children).find(function (el) { return el.dataset.bid === block.id; });
+      if (editor) paintRich(editor, block, note);
+    }
+    renderAll();
+    return true;
+  }
+
+  /* 相册 / 拍照 / 外部拖放 / 剪贴板共用，按选择顺序保存。 */
   async function onFilesPicked(files, request) {
     if (!files.length || !request) return;
     if (request.noteId && request.target === undefined) request.target = imageInsertTarget(request.noteId);
-    if (files.length !== 1) request.target = null;
+    var pasteMarker = request.target && request.target.pasteMarker;
+    if (files.length !== 1 && !pasteMarker) request.target = null;
     var job = startImageImport(files, request);
     try {
       var results = await Promise.all(files.map(function (file, index) {
@@ -3469,7 +3555,7 @@
       await job.previous;
       var ids = results.filter(Boolean);
       if (!ids.length) {
-        UI.toast('无法读取图片，请选择可打开的 PNG、JPEG 或 WebP 文件', 3200);
+        UI.toast(request.clipboard ? '无法读取剪贴板中的图片' : '无法读取图片，请选择可打开的 PNG、JPEG 或 WebP 文件', 3200);
         return;
       }
       var failed = files.length - ids.length;
@@ -3505,12 +3591,57 @@
       if (imageImportCommits.get(job.key) === job.completion) imageImportCommits.delete(job.key);
       job.finish();
       job.node.remove();
+      if (pasteMarker) {
+        imagePasteTargets.delete(pasteMarker);
+        pasteMarker.remove();
+      }
       if (request.ai) {
         renderAiAttach();
         updateAISend();
       }
     }
   }
+
+  function clipboardImages(clipboard) {
+    var files = Array.from(clipboard.items || []).filter(function (item) {
+      return item.kind === 'file' && /^image\//i.test(item.type);
+    }).map(function (item) { return item.getAsFile(); }).filter(Boolean);
+    if (!files.length) files = Array.from(clipboard.files || []).filter(function (file) { return /^image\//i.test(file.type); });
+    if (files.length) return files;
+
+    // 有些编辑器复制单张图片时只提供内嵌图的 HTML。
+    var html = clipboard.getData('text/html');
+    if (!html) return files;
+    var template = document.createElement('template');
+    template.innerHTML = html;
+    if (template.content.textContent.trim()) return files;
+    return Array.from(template.content.querySelectorAll('img')).flatMap(function (img) {
+      var data = /^data:(image\/(?:png|jpeg|gif|webp|avif));base64,([a-z0-9+/=\s]+)$/i.exec(img.getAttribute('src') || '');
+      if (!data) return [];
+      try {
+        var bytes = Uint8Array.from(atob(data[2]), function (byte) { return byte.charCodeAt(0); });
+        return [new File([bytes], 'clipboard-image', { type: data[1] })];
+      } catch (error) {
+        return [];
+      }
+    });
+  }
+
+  document.addEventListener('paste', function (e) {
+    var clipboard = e.clipboardData;
+    var layer = layerStack[layerStack.length - 1];
+    if (e.defaultPrevented || !clipboard || !App.noteId || !layer || layer.kind !== 'note' ||
+        !$('modal-mask').classList.contains('hidden') || !$('picker-mask').classList.contains('hidden') ||
+        !$('ctx-mask').classList.contains('hidden') ||
+        (e.target.closest && e.target.closest('input, textarea, select, #note-canvas-inline'))) return;
+
+    var files = clipboardImages(clipboard);
+    if (!files.length) return;
+
+    e.preventDefault();
+    setImageSplitMode(null);
+    onFilesPicked(files, { noteId: App.noteId, clipboard: true, target: reservePastePosition(App.noteId) });
+  });
 
   function bindFileInputs() {
     ['file-image', 'file-camera'].forEach(function (id) {

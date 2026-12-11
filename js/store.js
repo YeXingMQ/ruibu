@@ -255,7 +255,7 @@
       b.items = [{ t: 'text', v: b.text || '' }];
     }
     b.items = b.items.filter(function (it) {
-      return it && (it.t === 'text' || it.t === 'tag' || it.t === 'img');
+      return it && (it.t === 'text' || it.t === 'tag' || it.t === 'img' && it.imageId);
     });
     // 去掉空文字项，合并相邻文字项
     var merged = [];
@@ -303,6 +303,7 @@
       });
       n.blocks = blocks;
     }
+    n.blocks = n.blocks.filter(function (b) { return b && (b.type !== 'image' || b.imageId); });
     n.blocks.forEach(normalizeBlock);
     return syncDerived(n);
   }
