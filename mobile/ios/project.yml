@@ -36,8 +36,8 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.yexingmq.ruibu
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "1.1.1"
-        CURRENT_PROJECT_VERSION: "16"
+        MARKETING_VERSION: "1.1.2"
+        CURRENT_PROJECT_VERSION: "17"
     scheme:
       testTargets:
         - RUIBUUITests

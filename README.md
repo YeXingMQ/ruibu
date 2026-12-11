@@ -4,7 +4,7 @@
 
 **记下材料 → 问清疑点 → 摘录答案 → 用画布梳理关系。**
 
-[下载 Android APK](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.1/01-RUIBU-1.1.1.apk) · [下载 Windows 64 位安装包](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.1/02-RUIBU-1.1.1-win64-Setup.exe) · [查看 v1.1.1 全部下载](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.1)
+[下载 Android APK](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.2/01-RUIBU-1.1.2.apk) · [下载 Windows 64 位安装包](https://github.com/YeXingMQ/ruibu/releases/download/v1.1.2/02-RUIBU-1.1.2-win64-Setup.exe) · [查看 v1.1.2 全部下载](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.2)
 
 ## 从一条高数笔记开始
 
@@ -19,16 +19,16 @@
 
 | 平台 | 使用方法 |
 | --- | --- |
-| Android 7.0 及以上 | 下载 `01-RUIBU-1.1.1.apk`，打开安装。可覆盖安装此前使用相同签名的 RUIBU 版本。 |
-| Windows 64 位 | 双击 `02-RUIBU-1.1.1-win64-Setup.exe` 安装，桌面和开始菜单会自动出现绿色 RUIBU 快捷方式。分享给朋友时只需发送这个 EXE。便携 ZIP 完整解压后可运行 `RUIBU.exe`。 |
-| iOS/iPadOS 16 及以上 | `RUIBU-1.1.1-iOS-unsigned.ipa` 是待签名的真机包。`RUIBU-1.1.1-iOS-Simulator.zip` 可在 Mac 上用 Xcode Simulator 运行。 |
-| HarmonyOS NEXT 5.0（API 12）及以上 | 下载 `RUIBU-1.1.1-HarmonyOS-unsigned.hap`。真机安装前需使用 DevEco Studio 配置鸿蒙签名。 |
+| Android 7.0 及以上 | 下载 `01-RUIBU-1.1.2.apk`，打开安装。可覆盖安装此前使用相同签名的 RUIBU 版本。 |
+| Windows 64 位 | 双击 `02-RUIBU-1.1.2-win64-Setup.exe` 安装，桌面和开始菜单会自动出现绿色 RUIBU 快捷方式。分享给朋友时只需发送这个 EXE。便携 ZIP 完整解压后可运行 `RUIBU.exe`。 |
+| iOS/iPadOS 16 及以上 | `RUIBU-1.1.2-iOS-unsigned.ipa` 是待签名的真机包。`RUIBU-1.1.2-iOS-Simulator.zip` 可在 Mac 上用 Xcode Simulator 运行。 |
+| HarmonyOS NEXT 5.0（API 12）及以上 | 下载 `RUIBU-1.1.2-HarmonyOS-unsigned.hap`。真机安装前需使用 DevEco Studio 配置鸿蒙签名。 |
 
 ### iOS 与鸿蒙适配工程
 
 两套工程离线载入 RUIBU 的笔记、画布、关系图、日记与待办。相册、相机和备份导入使用系统选择器，AI 问答配置相同的服务商和模型 ID 后由应用直接连接所选服务商。
 
-四个平台的构建产物都在 [v1.1.1 发布页](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.1)。笔记、画布、关系图、日记、待办和 AI 问答沿用已有的本机数据格式，可使用 JSON 备份在设备之间迁移。
+四个平台的构建产物都在 [v1.1.2 发布页](https://github.com/YeXingMQ/ruibu/releases/tag/v1.1.2)。笔记、画布、关系图、日记、待办和 AI 问答沿用已有的本机数据格式，可使用 JSON 备份在设备之间迁移。
 
 Windows Setup 使用 `desktop/windows/build-setup.ps1`，输入已打包的 `win-unpacked` 目录、版本号和输出目录，默认使用脚本同目录的 RUIBU 图标。安装目录为 `%LOCALAPPDATA%\Programs\RUIBU`，原有笔记继续使用 `%APPDATA%\mindnote-desktop`。
 
@@ -39,12 +39,12 @@ Windows Setup 使用 `desktop/windows/build-setup.ps1`，输入已打包的 `win
 
 ## 常用操作
 
-- **笔记和图片**。在编辑器底栏选相册或拍照，批量图片按所选顺序加到笔记末尾，加入处会显示进度。编辑正文时单独加入一张可放在光标处。需要在图片间补写时，点笔记底栏的「插入」，再点任一图片，可在它后面写文字或插入空行。手机长按、电脑按住图片可拖动排序，点缩略图右上角的 × 需确认才会删除。
-- **电脑粘贴图片**。在正文用 `Ctrl+V` 粘贴剪贴板里的截图或图片。图片会插在光标处并随笔记保存，粘贴过程中可以继续输入或切换笔记。
+- **笔记和图片**。在编辑器底栏选相册或拍照，批量图片按所选顺序加到笔记末尾，加入处会显示进度。编辑正文时单独加入一张可放在光标处。需要在图片间补写时，点笔记底栏的「插入」，再点任一图片，可在它后面写文字或插入空行。手机长按、电脑按住图片可拖动排序。点缩略图右上角的「⋯ → 删除图片」，确认后从正文移除。
+- **电脑复制和粘贴图片**。点图片右上角的「⋯ → 复制图片」，再用 `Ctrl+V` 把它粘贴到笔记或支持图片的应用。粘贴到笔记正文时，图片会插在光标处并随笔记保存。
 - **查看原图**。在笔记里打开图片后，左右滑动可按正文顺序切换；从画布打开图片后，上下左右滑动可切换到对应方向最近的图片。切换时相邻图片会跟随手指滑入，短距离拖动后松手会回到当前图。双指放大后可拖动查看细节，恢复适应屏幕后可继续切图。横屏预览会重新适应屏幕大小。Android 可导入 PNG、JPEG、WebP 长截图，保留原分辨率，点开后可从顶部往下拖着看。 长截图和较小的裁剪截图保留原始文件，新导入的截图优先使用独立缩略图。
 - **标签**。点底栏 `#` 选择已有标签，或选「输入新标签」。输入 `#标签名` 后按空格即可生成标签块。
 - **笔记关系图**。同标签的笔记自动连到标签节点，缩小时仍显示标签名。点「建立关联」可连接笔记或标签。标签可设为普通关联，也可指定哪个是主标签、哪个是副标签。横滑标签栏选择筛选范围，选主标签时会带上各级副标签及其笔记。「隐藏孤立标签」会收起仅含一条笔记的标签及其笔记，同时属于其他可见标签组的笔记会留在图中。点「全部标签」可返回总览。图面支持平移、缩放和局部查看。
-- **思维导图**。在普通笔记里点「创建画布」，添加文字、图片和连线。笔记内的画布可以收起再展开；在全屏笔记画布中点顶部「最小化画布」，会回到笔记并收起内嵌画布。
+- **思维导图**。从普通笔记底栏点「创建画布」，即可在正文下方添加文字、图片和连线。已有画布可以收起，再从底栏点「查看画布」展开。全屏画布顶部的「最小化画布」会带你回到笔记。
 - **AI 问答**。在「设置 → AI 模型」为所选服务保存自己的 API Key 和模型 ID，然后点「测试连接」。支持 DeepSeek、OpenAI GPT、Anthropic Claude、火山方舟豆包和 xAI Grok。豆包也可填写方舟推理接入点 ID。问答页可切换已配置的服务，每条新回答显示服务商和模型。图片支持取决于所选模型。
 - **日记**。日期条显示月日和星期。选择今天或过去三天的日期后，点「写日记」或「补写」，记录会归到所选日期。
 - **返回**。依次关闭弹窗、图片、画布和笔记详情。日记、待办、AI 等页面返回「全部笔记」，在首页再按返回即可退出 Android 应用。

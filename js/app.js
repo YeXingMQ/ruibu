@@ -22,7 +22,7 @@
   window.App = App;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.1.1';
+  var BUILD = '1.1.2';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -993,8 +993,6 @@
     renderBlocks(note);
 
     var isDiary = note.kind === 'diary';
-    $('note-canvas-hint').classList.toggle('hidden', isDiary || !!note.canvas);
-    $('note-canvas-btn').classList.toggle('hidden', isDiary);
     $('sheet-note').classList.remove('hidden');
     renderInlineCanvas(note);
 
@@ -1025,7 +1023,7 @@
 
     el.addEventListener('click', function (e) {
       if (el.isContentEditable || imageSplitNoteId) return;
-      if (e.target.closest('.inline-img') || e.target.closest('.inline-img-el')) return;
+      if (e.target.closest('.inline-img')) return;
       startEditBlock(el, note, b);
     });
     return el;
@@ -1037,6 +1035,7 @@
     var emptyGap = b.imageSeparator && blockIsEmpty(b);
     el.classList.toggle('image-separator', !!emptyGap);
     el.innerHTML = emptyGap ? '' : RUIBU.rich(b.items || []);
+    el.querySelectorAll('.inline-img').forEach(addImageMenuButton);
     if (!emptyGap) return;
 
     var remove = document.createElement('button');
@@ -1055,7 +1054,7 @@
   }
 
   /* ---------- 笔记图片拖动 ---------- */
-  var IMAGE_HANDLE = '.inline-img, .inline-img-el, .img-cell, .blk-image';
+  var IMAGE_HANDLE = '.inline-img, .img-cell, .blk-image';
   var imageDrag = null;
   var blockDragClick = false;
   var imageSplitNoteId = null;
@@ -1083,10 +1082,19 @@
     box.addEventListener('contextmenu', function (e) {
       if (imageDrag || imageHandle(e.target)) e.preventDefault();
     }, true);
+    box.addEventListener('mousedown', function (e) {
+      if (e.target.closest('.image-menu-button')) e.preventDefault();
+    });
     box.addEventListener('click', function (e) {
       if (blockDragClick && e.detail) {
         e.preventDefault();
         e.stopImmediatePropagation();
+        return;
+      }
+      var menuButton = e.target.closest('.image-menu-button');
+      if (menuButton) {
+        e.stopPropagation();
+        if (!imageSplitNoteId) openImageMenu(menuButton);
         return;
       }
       var handle = imageHandle(e.target);
@@ -1099,7 +1107,7 @@
       var img = handle.matches('img') ? handle : handle.querySelector('img');
       if (img && img.getAttribute('src')) {
         var block = handle.closest('[data-bid]');
-        var ordinal = block ? Array.from(block.querySelectorAll('.inline-img, .inline-img-el')).indexOf(handle) : -1;
+        var ordinal = block ? Array.from(block.querySelectorAll('.inline-img')).indexOf(handle) : -1;
         if (block) viewNoteImage(Store.getNote(App.noteId), block.dataset.bid, ordinal);
       }
       e.stopPropagation();
@@ -1118,7 +1126,7 @@
   }
 
   function imageHandle(node) {
-    if (!node.closest || node.closest('.blk-del')) return null;
+    if (!node.closest || node.closest('.image-menu-button')) return null;
     return node.closest(IMAGE_HANDLE);
   }
 
@@ -1127,7 +1135,7 @@
     var img = handle.matches('img') ? handle : handle.querySelector('img');
     var blockEl = handle.closest('[data-bid]');
     if (!note || !img || !blockEl || !img.getAttribute('src')) return;
-    var ordinal = Array.from(blockEl.querySelectorAll('.inline-img, .inline-img-el')).indexOf(handle);
+    var ordinal = Array.from(blockEl.querySelectorAll('.inline-img')).indexOf(handle);
     var rect = handle.getBoundingClientRect();
     var st = {
       handle: handle, img: img, grid: handle.closest('.img-grid'),
@@ -1378,7 +1386,7 @@
   }
 
   function textImageDrop(el, under, x, y) {
-    var atomic = under.closest('.inline-img, .inline-img-el, [data-tag]');
+    var atomic = under.closest('.inline-img, [data-tag]');
     var range, rect;
     if (atomic && el.contains(atomic)) {
       rect = atomic.getBoundingClientRect();
@@ -1505,14 +1513,18 @@
   }
 
   function editableImage(iid, w) {
+    var frame = document.createElement('span');
+    frame.className = 'inline-img';
+    frame.dataset.iid = iid;
+    frame.dataset.w = w;
+    frame.contentEditable = 'false';
     var img = document.createElement('img');
-    img.className = 'inline-img-el';
-    img.dataset.iid = iid;
-    img.dataset.w = w;
     img.src = Store.getThumbnail(iid);
-    img.contentEditable = 'false';
+    img.alt = '';
     img.draggable = false;
-    return img;
+    frame.appendChild(img);
+    addImageMenuButton(frame);
+    return frame;
   }
 
   function insertImgAtRange(range, iid, w) {
@@ -1558,7 +1570,7 @@
           var prev = r.startContainer;
           if (r.startOffset === 0 && prev.parentElement) {
             var chipEl = prev.previousSibling;
-            if (chipEl && chipEl.nodeType === 1 && (chipEl.dataset.tag || chipEl.tagName === 'IMG')) {
+            if (chipEl && chipEl.nodeType === 1 && (chipEl.dataset.tag || chipEl.dataset.iid)) {
               e.preventDefault();
               chipEl.remove();
               saveBlockEdits(el, note, b, true);
@@ -1603,9 +1615,7 @@
         return '<span class="inline-tag" contenteditable="false" data-tag="' + RUIBU.esc(it.v) + '">#' + RUIBU.esc(it.v) + '</span>';
       }
       if (it.t === 'img') {
-        var w = it.w || 130;
-        return '<img class="inline-img-el" contenteditable="false" draggable="false" data-iid="' + RUIBU.esc(it.imageId) + '" data-w="' + w +
-          '" src="' + Store.getThumbnail(it.imageId) + '">';
+        return editableImage(it.imageId, it.w || 130).outerHTML;
       }
       return '';
     }).join('');
@@ -1637,7 +1647,7 @@
           paste.offset = items.reduce(function (offset, item) { return offset + itemLength(item); }, buf.length);
           continue;
         }
-        if (n.tagName === 'IMG' && n.dataset.iid) {
+        if (n.dataset.iid && (n.tagName === 'IMG' || n.classList.contains('inline-img'))) {
           flush();
           items.push({ t: 'img', imageId: n.dataset.iid, w: parseInt(n.dataset.w || n.style.width || 130, 10) || 130 });
           continue;
@@ -1797,6 +1807,94 @@
     updateImageSplitUI();
   }
 
+  function addImageMenuButton(frame) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'image-menu-button';
+    button.title = '图片操作';
+    button.setAttribute('aria-label', button.title);
+    button.setAttribute('aria-haspopup', 'true');
+    button.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-more"/></svg>';
+    frame.appendChild(button);
+  }
+
+  function openImageMenu(button) {
+    var frame = button.parentElement;
+    var note = Store.getNote(App.noteId);
+    if (!note) return;
+    var r = button.getBoundingClientRect();
+    var viewport = window.visualViewport;
+    var bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+    var above = r.bottom + 100 > bottom;
+    openCtxMenu(r.left, above ? r.top - 4 : r.bottom + 4, [
+      { label: '复制图片', icon: 'i-copy', onClick: function () { copyNoteImage(frame.dataset.iid); } },
+      { label: '删除图片', icon: 'i-trash', danger: true, onClick: function () { deleteNoteImage(note, frame); } }
+    ], above);
+  }
+
+  async function copyNoteImage(id) {
+    var src = Store.getImage(id);
+    if (!src) { UI.toast('找不到这张图片'); return; }
+    if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem !== 'function') {
+      UI.toast('当前环境无法复制图片');
+      return;
+    }
+    try {
+      // 从点击事件发起写入，原图解码可在剪贴板接收数据前完成。
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': clipboardPng(src) })]);
+      UI.toast('图片已复制');
+    } catch (error) {
+      UI.toast('复制图片失败，请重试');
+    }
+  }
+
+  async function clipboardPng(src) {
+    var blob = await (await fetch(src)).blob();
+    if (blob.type === 'image/png') return blob;
+    var image = await createImageBitmap(blob);
+    try {
+      var canvas = document.createElement('canvas');
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      return await new Promise(function (resolve, reject) {
+        canvas.toBlob(function (png) {
+          if (png) resolve(png);
+          else reject(new Error('Cannot encode clipboard image'));
+        }, 'image/png');
+      });
+    } finally {
+      image.close();
+    }
+  }
+
+  async function deleteNoteImage(note, frame) {
+    if (!frame.isConnected || Store.getNote(note.id) !== note) return;
+    var blockEl = frame.closest('[data-bid]');
+    var block = note.blocks.find(function (b) { return b.id === blockEl.dataset.bid; });
+    if (!block) return;
+    var ordinal = Array.from(blockEl.querySelectorAll('.inline-img')).indexOf(frame);
+    if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
+    var item = block.type === 'text' && block.items.filter(function (it) { return it.t === 'img'; })[ordinal];
+    if (block.type === 'text' && (!item || item.imageId !== frame.dataset.iid)) return;
+    if (!await UI.confirm('删除这张图？', '将图片从这条笔记的正文中移除。', '删除')) return;
+    if (Store.getNote(note.id) !== note || !note.blocks.includes(block)) return;
+    if (block.type === 'image') {
+      Store.setBlocks(note.id, note.blocks.filter(function (b) { return b !== block; }));
+    } else {
+      var index = block.items.indexOf(item);
+      if (index < 0) return;
+      var offset = block.items.slice(0, index).reduce(function (n, it) { return n + itemLength(it); }, 0);
+      imagePasteTargets.forEach(function (target) {
+        if (target.block === block && target.offset > offset) target.offset--;
+      });
+      block.items.splice(index, 1);
+      Store.setBlocks(note.id, note.blocks);
+    }
+    if (App.noteId === note.id) renderBlocks(note);
+    renderAll();
+  }
+
   function setImageSplitMode(noteId) {
     imageSplitNoteId = noteId;
     updateImageSplitUI();
@@ -1833,7 +1931,7 @@
     var note = Store.getNote(imageSplitNoteId);
     var block = handle.closest('[data-bid]');
     if (!note || !block) return;
-    var ordinal = Array.from(block.querySelectorAll('.inline-img, .inline-img-el')).indexOf(handle);
+    var ordinal = Array.from(block.querySelectorAll('.inline-img')).indexOf(handle);
     var r = handle.getBoundingClientRect();
     var above = r.bottom + 120 > (window.visualViewport ? window.visualViewport.height : window.innerHeight);
     openCtxMenu(r.left, above ? r.top - 4 : r.bottom + 4, [
@@ -1877,6 +1975,7 @@
       var cell = document.createElement('div');
       cell.className = 'img-cell';
       cell.dataset.bid = b.id;
+      cell.dataset.iid = b.imageId;
 
       var img = document.createElement('img');
       img.src = Store.getThumbnail(b.imageId);
@@ -1885,21 +1984,7 @@
       img.draggable = false;
       cell.appendChild(img);
 
-      var del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'blk-del';
-      del.title = '删除这张图';
-      del.setAttribute('aria-label', del.title);
-      del.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-close"/></svg>';
-      del.addEventListener('click', async function (e) {
-        e.stopPropagation();
-        if (!await UI.confirm('删除这张图？', '将图片从这条笔记的正文中移除。', '删除')) return;
-        if (Store.getNote(note.id) !== note) return;
-        Store.setBlocks(note.id, note.blocks.filter(function (x) { return x.id !== b.id; }));
-        renderBlocks(note);
-        renderAll();
-      });
-      cell.appendChild(del);
+      addImageMenuButton(cell);
 
       grid.appendChild(cell);
     });
@@ -1933,6 +2018,10 @@
         return;
       }
       if (imageSplitNoteId) setImageSplitMode(null);
+      if (act === 'canvas') {
+        showNoteCanvas(note);
+        return;
+      }
       if (act === 'album' || act === 'camera') {
         pickImages(act, { noteId: note.id });
         return;
@@ -2015,11 +2104,6 @@
     var items = [
       { label: '关联笔记', icon: 'i-graph', onClick: function () { editRelatedNotes(note); } },
       { label: '查看局部关系图', icon: 'i-graph', onClick: function () { showLocalGraph(note.id); } },
-      {
-        label: '加画布 / 打开画布', icon: 'i-grid', onClick: function () {
-          openCanvas({ mode: 'note', noteId: note.id });
-        }
-      },
       {
         label: note.kind === 'diary' ? '取消「日记」' : '设为日记', icon: 'i-calendar', onClick: function () {
           Store.updateNote(note.id, { kind: note.kind === 'diary' ? 'note' : 'diary' });
@@ -2249,8 +2333,22 @@
     Store.saveNow();
   }
 
+  function showNoteCanvas(note) {
+    if (note.kind === 'diary') return;
+    if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
+    ensureNoteCanvas(note);
+    if (isNoteCanvasCollapsed(note.id)) setNoteCanvasCollapsed(note.id, false);
+    if (!App.inlineBoard) renderInlineCanvas(note, true);
+    $('note-canvas-inline').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   function renderInlineCanvas(note, preserveView) {
     var wrap = $('note-canvas-inline');
+    var button = $('note-canvas-btn');
+    var label = note && note.canvas ? '查看画布' : '创建画布';
+    button.classList.toggle('hidden', !note || note.kind === 'diary');
+    button.lastElementChild.textContent = label;
+    button.title = label;
     destroyInline();
     if (!note || !note.canvas) {
       wrap.classList.add('hidden');
@@ -2440,7 +2538,6 @@
       if (note) {
         App.noteId = nid;
         renderBlocks(note);
-        $('note-canvas-hint').classList.toggle('hidden', !!note.canvas);
         $('sheet-note').classList.remove('hidden');
         renderInlineCanvas(note);
       }
@@ -3777,23 +3874,6 @@
       $('sheet-note').classList.add('hidden');
       openCanvas({ mode: 'note', noteId: note.id });
     }
-
-    /** 创建画布后直接显示在笔记下方，不跳走 */
-    function createCanvasInline() {
-      var note = Store.getNote(App.noteId);
-      if (!note) return;
-      if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
-      ensureNoteCanvas(note);
-      setNoteCanvasCollapsed(note.id, false);
-      openNote(note.id);
-      setTimeout(function () {
-        var el = $('note-canvas-inline');
-        if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 280);
-    }
-
-    $('note-canvas-btn').addEventListener('click', enterNoteCanvas);
-    $('note-create-canvas').addEventListener('click', createCanvasInline);
 
     // 内嵌画布：头部工具
     $('note-canvas-inline').addEventListener('click', function (e) {

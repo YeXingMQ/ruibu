@@ -3,7 +3,7 @@
     "bundleName": "com.yexingmq.ruibu",
     "vendor": "YeXingMQ",
     "versionCode": 16,
-    "versionName": "1.1.1",
+    "versionName": "1.1.2",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }
