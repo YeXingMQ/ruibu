@@ -2,6 +2,7 @@
 sync-data.json
 *.log
 node_modules/
+__pycache__/
 dist/
 .DS_Store
 Thumbs.db

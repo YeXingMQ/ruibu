@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private static final int REQ_CAMERA = 1002;
 
     private MiniServer server;
+    private ExportBridge exports;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
     private Uri cameraOutput;
@@ -85,6 +86,8 @@ public class MainActivity extends Activity {
         if (ownServer) {
             web.addJavascriptInterface(new ReminderBridge(this), "RuibuReminders");
             web.addJavascriptInterface(new ViewerBridge(this), "RuibuViewer");
+            exports = new ExportBridge(this);
+            web.addJavascriptInterface(exports, "RuibuExport");
         }
         web.setWebChromeClient(new MindChromeClient(this));
         setContentView(web);
@@ -218,7 +221,7 @@ public class MainActivity extends Activity {
         catch (ActivityNotFoundException ignored) { }
     }
 
-    /** 由 MindChromeClient 调用：拉起系统相册 / 相机 */
+    /** 由 MindChromeClient 调用：拉起相册、相机或系统文档选择器 */
     boolean startFileChooser(ValueCallback<Uri[]> callback, WebChromeClient.FileChooserParams params) {
         if (filePathCallback != null) {
             filePathCallback.onReceiveValue(null);
@@ -228,11 +231,22 @@ public class MainActivity extends Activity {
             return startCamera();
         }
         for (String type : params.getAcceptTypes()) {
-            if (!"image/*".equals(type)) continue;
+            boolean materials = "application/pdf".equals(type);
+            boolean bills = "text/csv".equals(type);
+            if (!materials && !bills && !"image/*".equals(type)) continue;
             Intent document = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             document.addCategory(Intent.CATEGORY_OPENABLE);
             document.setType("*/*");
-            document.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"image/*", "application/octet-stream"});
+            // Some document providers report Markdown as plain text and Office files as ZIP.
+            document.putExtra(Intent.EXTRA_MIME_TYPES, materials ? new String[]{
+                    "application/pdf", "text/plain", "text/markdown", "text/x-markdown",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/zip", "application/octet-stream"
+            } : bills ? new String[]{"text/csv", "text/plain", "application/json",
+                    "application/vnd.ms-excel", "application/octet-stream",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+                    : new String[]{"image/*", "application/octet-stream"});
             document.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,
                     params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE);
             try {
@@ -287,6 +301,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == ExportBridge.REQUEST) {
+            if (exports != null) exports.complete(resultCode == RESULT_OK && data != null ? data.getData() : null);
+            return;
+        }
         if (requestCode == REQ_CAMERA) {
             Uri output = cameraOutput;
             cameraOutput = null;
@@ -358,6 +376,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (exports != null) exports.cancel();
         if (server != null) server.stop();
         if (web != null) {
             web.loadUrl("about:blank");

@@ -1,0 +1,88 @@
+.material-reader[open]{
+  box-sizing:border-box;position:fixed;inset:0;z-index:320;margin:auto;
+  display:flex;flex-direction:column;overflow:hidden;padding:0;
+  width:min(940px,94vw);height:92vh;height:92dvh;max-height:none;max-width:none;
+  background:var(--bg);color:var(--text);border:1px solid var(--line-2);border-radius:18px;
+  box-shadow:0 18px 70px #0002;
+}
+.material-reader::backdrop{background:#101e2e70;backdrop-filter:blur(4px);}
+html[data-dark="true"] .material-reader[open]{color-scheme:dark;box-shadow:0 20px 74px #0006;}
+html[data-dark="true"] .material-reader::backdrop{background:#0009;}
+.material-reader :is(header,footer:not([hidden])){
+  display:flex;align-items:center;justify-content:space-between;
+  flex:none;padding:10px 18px;gap:8px;background:var(--bg);color:var(--text);
+}
+.material-reader header>div{min-width:0;position:relative;padding-left:14px;}
+.material-reader header>div::before{
+  content:"";position:absolute;left:0;top:4px;bottom:4px;width:4px;border-radius:4px;
+  background:var(--green);
+}
+.material-reader h2{margin:0;color:var(--text);font-size:16px;font-weight:600;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;}
+.material-reader .mr-type{color:var(--text-2);font-size:12px;display:block;}
+.material-reader .mr-pages{
+  min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;
+  background:var(--bg-2);color:var(--text-2);padding:12px;border-block:1px solid var(--line-2);
+  scrollbar-color:var(--text-3) transparent;scrollbar-width:thin;
+}
+/* 保留 PDF 原有的纸张颜色。暗色模式只变化界面和重排文本。 */
+.material-reader .mr-pages canvas{display:block;height:auto;margin:auto;box-shadow:0 1px 6px #0001;color-scheme:light;filter:none;}
+.material-reader article{
+  white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;margin:auto;
+  color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:12px;
+  padding:clamp(14px,3vw,32px);max-width:46em;min-height:100%;user-select:text;-webkit-user-select:text;
+}
+.material-reader article::selection{background:var(--green-soft);color:var(--text);}
+.material-reader button{
+  background:transparent;color:var(--text);border-radius:8px;padding:0 7px;min-width:38px;height:36px;
+  font-size:21px;line-height:1;flex:none;touch-action:manipulation;
+}
+.material-reader button:disabled{color:var(--text-3);opacity:.55;cursor:default;}
+.material-reader button:not(:disabled):active{background:var(--line-2);}
+.material-reader .mr-close{
+  font-size:14px;font-weight:600;color:var(--text);background:var(--green-soft);padding:0 15px;
+  color:color-mix(in srgb,var(--green-2) 48%,var(--text));
+}
+.material-reader :is(button,.mr-index):focus-visible{outline:2px solid var(--green);outline-offset:1px;}
+@media(hover:hover){
+  .material-reader button:enabled:hover{color:var(--text);background:var(--green-soft);}
+  .material-reader .mr-close:hover{box-shadow:inset 0 0 0 1px var(--green);}
+}
+.material-reader footer:not([hidden]){flex-wrap:wrap;font-size:14px;font-variant-numeric:tabular-nums;padding-block:8px;}
+.material-reader footer>div{
+  display:flex;align-items:center;gap:4px;padding:2px;border-radius:11px;
+  border:1px solid var(--line);background:var(--bg-2);
+}
+.material-reader .mr-total{white-space:nowrap;color:var(--text-2);padding-right:4px;}
+.material-reader .mr-zoom{font-size:13px;min-width:50px;color:var(--text-2);}
+.material-reader .mr-index{
+  width:52px;height:32px;appearance:textfield;-moz-appearance:textfield;background:var(--bg);
+  border:1px solid var(--line-2);border-radius:7px;text-align:center;font-size:15px;color:var(--text);
+  caret-color:var(--green-2);
+}
+.material-reader .mr-index:user-invalid{border-color:var(--danger);}
+.material-reader .mr-index::-webkit-inner-spin-button{appearance:none;}
+@media(max-width:820px),(max-height:480px){
+  .material-reader[open]{width:100%;height:100%;border:0;border-radius:0;}
+  .material-reader :is(header,footer:not([hidden])){padding:6px 10px;gap:4px;}
+  .material-reader header{padding-top:calc(6px + var(--safe-t));}
+  .material-reader .mr-pages{padding:8px;}
+  .material-reader article{border:0;padding:10px;}
+  .material-reader footer:not([hidden]){padding-bottom:calc(6px + var(--safe-b));}
+  .material-reader footer>div{gap:2px;}
+  .material-reader button{min-width:40px;height:40px;}
+  .material-reader .mr-index{width:44px;height:36px;font-size:16px;}
+}
+@media(max-width:369px){
+  .material-reader footer:not([hidden]){padding-inline:5px;justify-content:space-evenly;font-size:12px;}
+  .material-reader footer>div{gap:0;padding:0;}
+  .material-reader footer button{min-width:36px;padding:0 4px;}
+  .material-reader .mr-index{width:40px;}
+  .material-reader .mr-total{padding-inline:3px;}
+}
+@media(max-height:480px) and (min-width:570px){
+  .material-reader header>div{display:flex;gap:12px;align-items:center;}
+  .material-reader header .mr-type{flex:none;}
+  .material-reader button{height:36px;}
+  .material-reader footer>div{padding:0;}
+  .material-reader .mr-index{height:32px;}
+}

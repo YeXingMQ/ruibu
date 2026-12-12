@@ -68,9 +68,21 @@
     return node.neighbors.size - node.tagLinks === 1;
   }
 
+  // Canvas 不会像 DOM 一样自动更新主题色，只在初始化和换肤时读取。
+  function graphColors() {
+    var style = global.getComputedStyle(document.documentElement);
+    function color(name) { return style.getPropertyValue('--' + name).trim(); }
+    return {
+      note: color('green'), accent: color('green-2'), halo: color('green-soft'),
+      text: color('text'), muted: color('text-3'), edge: color('line-2'),
+      background: color('bg-2'), diary: color('graph-diary')
+    };
+  }
+
   function NoteGraph(canvas, onSelect, onOpen) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
+    this.colors = graphColors();
     this.nodes = [];
     this.edges = [];
     this.positions = new Map();
@@ -268,7 +280,7 @@
   };
 
   NoteGraph.prototype.draw = function () {
-    var ctx = this.ctx, view = this.view;
+    var ctx = this.ctx, view = this.view, colors = this.colors;
     var focus = this.hover || this.positions.get(this.selected);
     var ox = this.width / 2 + view.x, oy = this.height / 2 + view.y;
     var scale = view.scale;
@@ -284,8 +296,10 @@
       ctx.lineTo(x(edge.b), y(edge.b));
     });
     ctx.lineWidth = 1;
-    ctx.strokeStyle = focus ? '#e3ebe7' : '#a7bdb1';
+    ctx.strokeStyle = focus ? colors.edge : colors.muted;
+    ctx.globalAlpha = focus ? 1 : 0.7;
     ctx.stroke();
+    ctx.globalAlpha = 1;
     this.edges.forEach(function (edge) {
       if (!edge.type) return;
       var x1 = x(edge.a), y1 = y(edge.a), x2 = x(edge.b), y2 = y(edge.b);
@@ -305,7 +319,7 @@
         ctx.lineTo(tipX - dx * 7 + dy * 4, tipY - dy * 7 - dx * 4);
       }
       ctx.setLineDash(edge.type === 'tag-link' ? [4, 3] : []);
-      ctx.strokeStyle = focus && edge.a !== focus && edge.b !== focus ? '#9cb7aa' : '#218361';
+      ctx.strokeStyle = focus && edge.a !== focus && edge.b !== focus ? colors.muted : colors.accent;
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.setLineDash([]);
@@ -318,7 +332,7 @@
         ctx.lineTo(x(edge.b), y(edge.b));
       });
       ctx.lineWidth = 1.65;
-      ctx.strokeStyle = '#23874f';
+      ctx.strokeStyle = colors.accent;
       ctx.stroke();
     }
     var width = this.width, height = this.height, tagLabels = [];
@@ -334,13 +348,13 @@
       if (node === focus) {
         ctx.beginPath();
         ctx.arc(px, py, r + 5, 0, Math.PI * 2);
-        ctx.fillStyle = '#c4efd4';
+        ctx.fillStyle = colors.halo;
         ctx.fill();
       }
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
-      ctx.fillStyle = tag ? '#0c6a4b' : node === focus ? '#147740' : focus && !nearby ? '#c1cfc7' :
-        node.kind === 'diary' ? '#8575ae' : node.neighbors.size ? '#2c9261' : '#879b91';
+      ctx.fillStyle = tag || node === focus ? colors.accent : focus && !nearby ? colors.edge :
+        node.kind === 'diary' ? colors.diary : node.neighbors.size ? colors.note : colors.muted;
       ctx.fill();
       if (tag) {
         tagLabels.push({ label: node.title, x: px, y: py + r + 7 });
@@ -348,9 +362,9 @@
         var label = Array.from(node.title);
         var text = label.length > 17 ? label.slice(0, 17).join('') + '…' : node.title;
         ctx.lineWidth = 3;
-        ctx.strokeStyle = '#f7faf8';
+        ctx.strokeStyle = colors.background;
         ctx.strokeText(text, px, py + r + 6);
-        ctx.fillStyle = '#243b30';
+        ctx.fillStyle = colors.text;
         ctx.fillText(text, px, py + r + 6);
       }
     }
@@ -371,9 +385,9 @@
       }
       placed.push({ x: px, y: py, w: textWidth });
       ctx.lineWidth = 5;
-      ctx.strokeStyle = '#f6faf8';
+      ctx.strokeStyle = colors.background;
       ctx.strokeText(tag.label, px, py, textWidth);
-      ctx.fillStyle = '#0a573c';
+      ctx.fillStyle = colors.accent;
       ctx.fillText(tag.label, px, py, textWidth);
     });
   };
@@ -389,6 +403,11 @@
 
   NoteGraph.prototype.bind = function () {
     var self = this, canvas = this.canvas, fingers = this.pointers;
+    global.addEventListener('ruibu-theme', function () {
+      self.colors = graphColors();
+      // 在设置页换肤时关系图可能处于隐藏状态。重绘一次，不触发力导向布局。
+      if (self.width) self.draw();
+    });
     function point(event) {
       var rect = canvas.getBoundingClientRect();
       return { x: event.clientX - rect.left, y: event.clientY - rect.top };

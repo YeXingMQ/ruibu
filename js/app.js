@@ -20,9 +20,10 @@
     viewer: null
   };
   window.App = App;
+  App.openSource = openNote;
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.1.2';
+  var BUILD = '1.2.0';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -41,8 +42,9 @@
   /* ================= 导航 ================= */
   function switchTab(tab) {
     App.tab = tab;
+    $('main').dataset.tab = tab;
     if (tab !== 'ai') clearAISelection();
-    ['notes', 'diary', 'todos', 'ai', 'boards', 'settings'].forEach(function (t) {
+    ['notes', 'diary', 'todos', 'ai', 'boards', 'ledger', 'settings'].forEach(function (t) {
       $('view-' + t).classList.toggle('hidden', t !== tab);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (b) {
@@ -57,6 +59,7 @@
     $('mobile-composer').classList.toggle('hidden', tab !== 'notes');
     renderRelationView(false);
     if (tab === 'diary') renderDiary();
+    if (tab === 'ledger') Ledger.open();
     if (tab === 'todos') Todos.render();
     if (tab === 'ai') { renderAI(); updateAISend(); }
     if (window.__aiFillSettings && (tab === 'settings')) window.__aiFillSettings();
@@ -67,6 +70,7 @@
     var t = '全部笔记';
     if (App.tab === 'diary') t = '日记';
     else if (App.tab === 'todos') t = '待办';
+    else if (App.tab === 'ledger') t = '收支';
     else if (App.tab === 'ai') t = 'AI 问答';
     else if (App.tab === 'boards') t = '关系图';
     else if (App.tab === 'settings') t = '设置';
@@ -187,6 +191,11 @@
     var tags = Store.allTags();
     if (!tags.length) { bar.style.display = 'none'; return; }
     bar.style.display = '';
+    var all = document.createElement('button');
+    all.className = 'tag-chip' + (App.tag ? '' : ' active');
+    all.textContent = '全部';
+    all.onclick = function () { App.tag = null; renderAll(); switchTab('notes'); };
+    bar.appendChild(all);
 
     tags.forEach(function (t) {
       var b = document.createElement('button');
@@ -210,10 +219,16 @@
       var empty = document.createElement('div');
       empty.className = 'empty-state';
       var isFiltered = !!(App.keyword || App.tag);
-      empty.innerHTML = '<svg class="ico"><use href="#i-note"/></svg>' +
-        '<div class="t">' + (isFiltered ? '没有匹配的笔记' : '还没有笔记') + '</div>' +
-        '<div class="s">' + (isFiltered ? '换个关键词或标签试试' :
-          '在上面写下第一条想法<br>用 #标签 分类，之后就能在画布里连线') + '</div>';
+      empty.innerHTML = '<span class="empty-emblem"><svg class="ico"><use href="#i-note"/></svg></span>' +
+        '<div class="t">' + (isFiltered ? '没有匹配的笔记' : '从第一条笔记开始') + '</div>' +
+        '<div class="s">' + (isFiltered ? '试试其他关键词或标签' : '写下一段话，或把课件和照片放在一起。') + '</div>';
+      if (!isFiltered) {
+        var start = document.createElement('button');
+        start.className = 'learn-primary';
+        start.textContent = '新建笔记';
+        start.onclick = function () { openCompose(null); };
+        empty.appendChild(start);
+      }
       list.appendChild(empty);
       return;
     }
@@ -245,6 +260,17 @@
       badge.innerHTML = '<svg class="ico"><use href="#i-grid"/></svg>画布';
       head.appendChild(badge);
     }
+    var menu = document.createElement('button');
+    menu.className = 'icon-btn card-options';
+    menu.setAttribute('aria-label', '笔记操作');
+    menu.innerHTML = '<svg class="ico"><use href="#i-more"/></svg>';
+    menu.ontouchstart = function (e) { e.stopPropagation(); };
+    menu.onclick = function (e) {
+      e.stopPropagation();
+      var r = menu.getBoundingClientRect();
+      openCtxMenu(r.right - 180, r.bottom + 4, noteMenuItems(n));
+    };
+    head.appendChild(menu);
     card.appendChild(head);
 
     // 文字：取第一个文字块
@@ -252,10 +278,18 @@
     if (tb) {
       var body = document.createElement('div');
       body.className = 'note-body';
+      body.classList.toggle('has-heading', /^[^\n]{1,32}\n/.test(tb.text));
       body.innerHTML = cardText(tb.text);
       card.appendChild(body);
     }
 
+    var files = (n.blocks || []).filter(function(b){ return b.type === 'file'; });
+    if (files.length) {
+      var summary = document.createElement('div');
+      summary.className = 'material-caption';
+      summary.textContent = files[0].file.name + (files.length > 1 ? ' 等 ' + files.length + ' 个文件' : '');
+      card.appendChild(summary);
+    }
     // 图片：最多 6 张
     var imgs = (n.blocks || []).filter(function (b) { return b.type === 'image' && b.imageId; });
     if (imgs.length) {
@@ -955,6 +989,7 @@
 
   /** 返回按钮 / 安卓返回键：关掉最上面一层 */
   function goBack() {
+    if (Appearance.close() || Materials.close()) return true;
     if (!$('picker-mask').classList.contains('hidden')) { $('picker-close').click(); return true; }
     if (!$('modal-mask').classList.contains('hidden')) { UI.close(); return true; }
     if (!$('ctx-mask').classList.contains('hidden')) { hideCtxMenu(); return true; }
@@ -1790,12 +1825,20 @@
           i++;
         }
         box.appendChild(imageGridEl(note, run));
+      } else if (b.type === 'file') {
+        box.appendChild(Study.card(note,b));
+        i++;
       } else {
-        box.appendChild(textBlockEl(note, b));
+        var textBlock = textBlockEl(note, b);
+        if (b.sourceFile) {
+          var source = Study.source(note,b.sourceFile);
+          if (source) box.appendChild(source);
+        }
+        box.appendChild(textBlock);
         i++;
       }
     }
-    if (note.blocks[note.blocks.length - 1].type === 'image') {
+    if (note.blocks[note.blocks.length - 1].type !== 'text') {
       var addText = document.createElement('button');
       addText.type = 'button';
       addText.className = 'note-add-text';
@@ -2011,6 +2054,16 @@
       if (!note) return;
       var act = btn.dataset.ed;
 
+      if (act === 'file') {
+        if (imageSplitNoteId) setImageSplitMode(null);
+        var mark = reservePastePosition(note.id,true);
+        if (mark) {
+          imagePasteTargets.delete(mark.pasteMarker);
+          mark.pasteMarker.remove();
+        }
+        Study.pick(note, mark && {id:mark.block.id,offset:mark.offset});
+        return;
+      }
       if (act === 'insert-after') {
         if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
         cancelImageDrag();
@@ -2140,7 +2193,7 @@
   /* ================= 选图（相册 / 拍照） ================= */
   function pickImages(mode, request) {
     if (request.noteId) request.target = imageInsertTarget(request.noteId);
-    if (mode === 'camera' && !window.RuibuMobile && !/Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    if (mode === 'camera' && !/Android/i.test(navigator.userAgent)) {
       openComputerCamera(request);
       return;
     }
@@ -2645,7 +2698,7 @@
     var log = $('ai-log');
     if (!log) return;
     clearAISelection();
-    renderAIProviders();
+    ModelSettings.render();
     clear(log);
     if (AI.history.length) {
       var bar = document.createElement('div');
@@ -2671,9 +2724,24 @@
     if (!AI.history.length) {
       var h = document.createElement('div');
       h.className = 'ai-hello';
-      h.innerHTML = AI.hasKey()
-        ? '选中回答中的一段文字，再点输入框上方的「选段加到笔记」。'
-        : '请在「设置 → AI 模型」为当前服务填写 API Key。';
+      var ready = AI.hasKey();
+      h.innerHTML = '<span class="empty-emblem"><svg class="ico"><use href="#i-spark"/></svg></span>' +
+        '<h2>你好，我是大肥鱼</h2><p>' + (ready ? '想从哪里开始？回答中有用的片段可以直接加入笔记。' : '接入自己的 AI 模型，和我一起梳理知识、准备复习。') + '</p>';
+      var prompts = ready ? [['讲懂一个概念', '请用生活中的例子讲解这个概念，最后出一道自测题。概念是 '],
+        ['安排复习', '请帮我制定一个可执行的复习计划。我需要复习的内容是 ']] : [['设置 AI 模型']];
+      prompts.forEach(function (p) {
+        var btn = document.createElement('button');
+        btn.textContent = p[0];
+        btn.className = ready ? 'learn-secondary' : 'learn-primary';
+        btn.onclick = function () {
+          if (!ready) { switchTab('settings'); return; }
+          var field = $('ai-text');
+          field.value = p[1] + field.value;
+          field.dispatchEvent(new Event('input'));
+          field.focus();
+        };
+        h.appendChild(btn);
+      });
       log.appendChild(h);
     }
     AI.history.forEach(function (m) {
@@ -2694,7 +2762,9 @@
     body.className = 'ai-body';
     var name = document.createElement('div');
     name.className = 'ai-name';
-    name.textContent = m.role === 'user' ? '你' : AI.label(m.provider || 'deepseek', m.model);
+    name.textContent = m.role === 'user' ? '你' : m.requestedModel
+      ? ModelSettings.resultLabel({provider:m.provider,model:m.requestedModel},m)
+      : AI.label(m.provider || 'deepseek', m.model);
     var text = document.createElement('div');
     text.className = 'ai-text';
     if (m.role === 'user') text.textContent = m.content;
@@ -2827,6 +2897,8 @@
 
     var sys = '你是学习助手。回答尽量简洁、分段清楚；数学公式统一用 LaTeX（例如 \\dfrac{dy}{dx}）。' +
       '不要用 Markdown 表格。';
+    var memory = ModelSettings.memory();
+    if (memory.on && memory.text) sys += '\n用户自选的偏好与背景，仅在相关时参考：\n' + memory.text;
     var msgs = [{ role: 'system', content: sys }].concat(
       AI.history.filter(function (m) {
         return (m.provider || 'deepseek') === config.provider && !m.content.startsWith('⚠️');
@@ -2850,7 +2922,8 @@
     if (!r.ok) {
       AI.history.push({ role: 'assistant', content: '⚠️ ' + r.error, provider: config.provider, model: config.model });
     } else {
-      AI.history.push({ role: 'assistant', content: r.text, q: q, provider: config.provider, model: r.model || config.model });
+      AI.history.push({ role: 'assistant', content: r.text, q: q, provider: config.provider, model: r.model || config.model,
+        requestedModel: config.model, returnedModel: r.returnedModel || '', usage: r.usage });
     }
     renderAI();
     updateAISend();
@@ -2916,16 +2989,6 @@
     $('ai-add-selection').classList.remove('hidden');
   }
 
-  function renderAIProviders() {
-    var select = $('ai-use-provider');
-    clear(select);
-    Object.keys(AI.providers).forEach(function (id) {
-      var config = AI.config(id);
-      select.add(new Option(AI.label(id, config.model), id));
-    });
-    select.value = AI.active();
-  }
-
   function bindAI() {
     var ta = $('ai-text');
     var send = $('ai-send');
@@ -2962,40 +3025,7 @@
     document.addEventListener('selectionchange', function () {
       if (App.tab === 'ai') onAINoteSelection();
     });
-    $('ai-use-provider').addEventListener('change', function () {
-      AI.select(this.value);
-      renderAI();
-    });
-
-    var providerEl = $('ai-provider'), keyEl = $('ai-key'), modelEl = $('ai-model');
-    Object.keys(AI.providers).forEach(function (id) { providerEl.add(new Option(AI.label(id), id)); });
-    function loadProfile() {
-      var config = AI.config(providerEl.value);
-      keyEl.value = config.key;
-      modelEl.value = config.model;
-    }
-    function fillAISettings() {
-      providerEl.value = AI.active();
-      loadProfile();
-    }
-    function saveProfile() {
-      AI.save(providerEl.value, keyEl.value, modelEl.value);
-      AI.select(providerEl.value);
-      loadProfile();
-    }
-    providerEl.addEventListener('change', loadProfile);
-    $('btn-ai-save').addEventListener('click', function () {
-      saveProfile();
-      UI.toast('已保存');
-    });
-    $('btn-ai-test').addEventListener('click', async function () {
-      saveProfile();
-      var settings = AI.config();
-      UI.toast('正在测试…', 3000);
-      var r = await AI.chat([{ role: 'user', content: '请回复：连接正常。' }], settings);
-      UI.toast(r.ok ? '连接正常 · ' + r.model : '失败：' + r.error, 4000);
-    });
-    window.__aiFillSettings = fillAISettings;
+    ModelSettings.bind(function(){ switchTab('settings'); });
   }
 
   /* ================= 日记 ================= */
@@ -3074,7 +3104,7 @@
       var e = document.createElement('div');
       e.className = 'empty-state';
       e.innerHTML = '<svg class="ico"><use href="#i-calendar"/></svg>' +
-        '<div class="t">还没有日记</div><div class="s">点右上角「写日记」，或者把任意笔记设成日记<br>一天可以写很多条，按时间排在一起</div>';
+        '<div class="t">还没有日记</div><div class="s">选择日期写下今天的事，也可以补写过去三天的日记。</div>';
       list.appendChild(e);
       return;
     }
@@ -3110,7 +3140,11 @@
 
         var body = document.createElement('div');
         body.className = 'db';
-        body.innerHTML = tb ? RUIBU.inline(tb.text) : '<span style="color:#9ca3af">（只有图片）</span>';
+        if (tb) body.innerHTML = RUIBU.inline(tb.text);
+        else {
+          var file = (n.blocks || []).find(function (b) { return b.type === 'file' && b.file; });
+          body.textContent = file ? file.file.name : '图片日记';
+        }
         card.appendChild(body);
 
         if (imgs.length) {
@@ -3394,9 +3428,12 @@
     // 直接进入第一个文字块的编辑态，键盘弹出来就能打
     setTimeout(function () {
       var cur = Store.getNote(note.id);
-      if (!cur) return;
+      if (!cur || App.noteId !== cur.id || App.activeBlock) return;
       var el = $('note-blocks').querySelector('.blk-text');
-      if (el) startEditBlock(el, cur, cur.blocks[0]);
+      if (el) {
+        var block = cur.blocks.find(function(b){ return b.id === el.dataset.bid; });
+        if (block) startEditBlock(el, cur, block);
+      }
     }, 160);
   }
 
@@ -3405,20 +3442,16 @@
     if (!App.composeDraft) return;
     var id = App.composeDraft;
     App.composeDraft = null;
-    var pending = imageImportCommits.get('note:' + id);
-    if (pending) {
-      pending.then(function () {
-        if (App.noteId !== id && discardEmptyDraft(id)) renderAll();
-      });
-      return;
-    }
-    discardEmptyDraft(id);
+    Promise.allSettled([Study.pending(id), imageImportCommits.get('note:' + id)]).then(function () {
+      if (App.noteId !== id && discardEmptyDraft(id)) renderAll();
+    });
   }
 
   function discardEmptyDraft(id) {
     var n = Store.getNote(id);
     if (!n) return false;
     var empty = !(n.blocks || []).some(function (b) {
+      if (b.type === 'file') return !!b.file;
       if (b.type === 'image') return !!b.imageId;
       return (b.items || []).some(function (it) {
         return it.t === 'img' && it.imageId || it.t === 'tag' ||
@@ -3579,7 +3612,7 @@
     return item.t === 'text' ? item.v.length : 1;
   }
 
-  function reservePastePosition(noteId) {
+  function reservePastePosition(noteId, measureOnly) {
     var target = imageInsertTarget(noteId, true);
     if (!target) return null;
     var marker = document.createElement('span');
@@ -3589,6 +3622,7 @@
     // 留下选中的文字，并把粘贴位置和用户接下来输入的位置分开。
     target.range.collapse(false);
     target.range.insertNode(marker);
+    if (measureOnly) { serializeBlock(target.editor); return target; }
     var tail = document.createTextNode('\u200b');
     marker.after(tail);
     var selection = window.getSelection();
@@ -3725,6 +3759,7 @@
   }
 
   document.addEventListener('paste', function (e) {
+    if (Appearance.isOpen()) return;
     var clipboard = e.clipboardData;
     var layer = layerStack[layerStack.length - 1];
     if (e.defaultPrevented || !clipboard || !App.noteId || !layer || layer.kind !== 'note' ||
@@ -3767,10 +3802,18 @@
   });
 
   document.addEventListener('drop', async function (e) {
+    if (Appearance.isOpen()) { e.preventDefault(); return; }
     if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
     e.preventDefault();
     var files = Array.prototype.slice.call(e.dataTransfer.files);
 
+    var docs = files.filter(function(f){return /\.(pdf|pptx|docx|txt|md)$/i.test(f.name);});
+    if (docs.length && $('sheet-canvas').classList.contains('hidden')) {
+      if (!App.noteId) openCompose(App.tag);
+      Study.attach(Store.getNote(App.noteId), docs);
+      files = files.filter(function(f){ return docs.indexOf(f) < 0; });
+      if (!files.length) return;
+    }
     if (!$('sheet-canvas').classList.contains('hidden') && App.ctx) {
       await onFilesPicked(files, { canvas: App.ctx });
     } else if (!$('sheet-note').classList.contains('hidden') && App.noteId) {
@@ -3846,8 +3889,12 @@
     // 新建笔记入口
     $('composer-open').addEventListener('click', function () { openCompose(App.tag); });
     $('composer-send').addEventListener('click', function () { openCompose(App.tag); });
-    $('composer-img').addEventListener('click', function () { openCompose(App.tag); });
-    $('composer-tag').addEventListener('click', function () { openCompose(App.tag); });
+    ['album', 'tag', 'file'].forEach(function (action) {
+      $('composer-' + (action === 'album' ? 'img' : action)).onclick = function () {
+        openCompose(App.tag);
+        $('editor-bar').querySelector('[data-ed="' + action + '"]').click();
+      };
+    });
     $('mc-plus').addEventListener('click', function () { openCompose(App.tag); });
     $('mobile-composer').addEventListener('click', function (e) {
       if (e.target.closest('#mc-plus')) return;
@@ -3858,6 +3905,12 @@
     $('note-back').addEventListener('click', function () { goBack(); });
     bindEditorBar();
     bindFileInputs();
+    Study.init(function(note) {
+      if (App.noteId === note.id) renderBlocks(note);
+      renderAll();
+    },function() {
+      if (App.activeBlock) App.activeBlock.el.__finishEdit();
+    });
 
     $('note-menu-btn').addEventListener('click', function () {
       var note = Store.getNote(App.noteId);
@@ -4011,7 +4064,8 @@
 
     // 设置
     $('btn-export-json').addEventListener('click', function () {
-      if (!Store.exportJSON()) UI.toast('已导出备份');
+      Store.exportJSON().then(function(native){ if (!native) UI.toast('已生成备份'); })
+        .catch(function(err) { UI.toast(err.message || '无法导出备份'); });
     });
     $('btn-import-json').addEventListener('click', function () { $('file-json').click(); });
     $('file-json').addEventListener('change', function (e) {
@@ -4025,7 +4079,7 @@
           graphDirty = true;
           renderAll(); UI.toast('导入成功');
         } catch (err) {
-          UI.modal({ title: '导入失败', bodyHTML: '<div>' + err.message + '</div>', actions: [{ label: '好', value: null }] });
+          UI.toast('导入失败 · ' + err.message);
         }
       };
       fr.readAsText(f);
@@ -4048,7 +4102,7 @@
         renderAll();
         UI.modal({ title: '导入完成', bodyHTML: '<div>新增 ' + n + ' 条笔记。</div>', actions: [{ label: '好', value: null }] });
       } catch (err) {
-        UI.modal({ title: '导入失败', bodyHTML: '<div>' + err.message + '</div>', actions: [{ label: '好', value: null }] });
+        UI.toast('导入失败 · ' + err.message);
       }
     });
 
@@ -4073,21 +4127,22 @@
     });
 
     $('btn-clear-all').addEventListener('click', function () {
-      UI.confirm('清空全部数据？', '所有笔记、图片和画布都会被删除，且无法恢复。建议先导出备份。', '我确定清空').then(function (ok) {
+      UI.confirm('清空本机内容？', '笔记、附件、画布、待办、收支和外观设置将被清空。请先分别备份笔记和收支。AI 配置、记忆和对话将保留。', '我确定清空').then(function (ok) {
         if (!ok) return;
-        Store.clearAll().then(function () { renderAll(); UI.toast('已清空'); });
+        Store.clearAll().then(function () { Appearance.reset(); Ledger.reset(); renderAll(); UI.toast('已清空'); });
       });
     });
 
     // 键盘：桌面 Esc 返回
     document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || Appearance.isOpen()) return;
       if (!App.viewer && App.board && App.board.linkingFrom) App.board.cancelLink();
       else goBack();
     });
 
     // 桌面快捷键：Cmd/Ctrl+K 搜索
     document.addEventListener('keydown', function (e) {
+      if (Appearance.isOpen()) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         main.classList.add('searching');
@@ -4101,6 +4156,7 @@
 
     window.addEventListener('popstate', function () {
       // 多级返回：图片 → 画布 → 笔记，一层一层退
+      if (Appearance.close() || Materials.close()) { history.pushState({}, ''); return; }
       if (!popLayer() && App.tab !== 'notes') goBack();
     });
   }
@@ -4130,8 +4186,9 @@
   async function boot() {
     try {
       await Store.init();
+      await Appearance.init();
       // 第一次打开（本地还没有笔记）时，把随包的种子数据导进来
-      if (!window.RuibuMobile && !Store.state.notes.length) {
+      if (!Store.state.notes.length) {
         try {
           var r = await fetch('sync-data.json', { cache: 'no-store' });
           if (r.ok) {

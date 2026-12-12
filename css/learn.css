@@ -1,0 +1,60 @@
+/* Shared AI settings, study preview and note attachments. */
+.model-panel{display:grid;gap:10px;min-width:0;padding:20px;border:1px solid var(--line-2);border-radius:18px;box-shadow:0 5px 22px #1d3c3306}
+.model-panel .settings-title,.model-panel .set-input,.study-panel .set-input{margin:0;min-width:0}
+.model-panel label{font-size:13px;color:var(--text-2);font-weight:550}
+.model-panel textarea{resize:vertical}
+.learn-line,.learn-actions,.learn-check,.study-range{display:flex;align-items:center;gap:9px}
+.learn-line{justify-content:space-between}
+.learn-actions{flex-wrap:wrap}
+.learn-actions button{flex:1}
+.learn-check{min-height:34px}
+.learn-check input{accent-color:var(--green);width:17px;height:17px}
+.learn-link,.learn-primary,.learn-secondary,.learn-remove,#ai-open-settings{border-radius:10px;padding:9px 12px;font-size:13px;font-weight:550;min-height:38px;white-space:nowrap;transition:background .15s}
+.learn-primary,.learn-secondary{min-height:42px}
+.learn-link,#ai-open-settings{color:var(--green-2);background:transparent}
+.learn-primary{background:var(--green);color:white}
+.learn-primary:hover{background:var(--green)}
+.learn-secondary,.learn-link:hover,#note-study,#ai-open-settings:hover{background:var(--green-soft);color:var(--green-2)}
+#note-study{margin-left:auto;flex-shrink:0;padding:6px 11px;min-height:34px}
+.model-panel button:disabled,.study-panel button:disabled{opacity:.55;cursor:default}
+.learn-banner{background:var(--green-soft);padding:13px 15px;border-radius:11px;color:var(--green-2);font-size:14px;overflow-wrap:anywhere}
+.learn-sub,#ai-current-id{color:var(--text-2);font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+#ai-test-status:empty{display:none}
+.ai-context{flex-wrap:wrap}
+.ai-current{flex:1;min-width:140px}
+.ai-current select{width:100%;border-color:var(--line-2);padding:7px;background:var(--bg-2)}
+#ai-current-id{padding:3px 7px 0}
+.ai-name{overflow-wrap:anywhere;color:var(--text-2)}
+.ai-body,.study-panel{min-width:0}
+.learn-file{display:flex;align-items:center;gap:6px;padding:10px 8px 10px 13px;background:var(--bg-2);border:1px solid var(--line-2);border-radius:14px;width:100%}
+.learn-open{flex:1;display:flex;gap:12px;align-items:center;min-width:0;text-align:left}
+.learn-info{display:grid;min-width:0;gap:2px}
+.learn-info strong{overflow-wrap:anywhere;font-size:14px;font-weight:550}
+.learn-ext{display:grid;place-items:center;flex:0 0 43px;height:48px;border-radius:11px;background:var(--green-soft);color:var(--green-2);font-size:11px;font-weight:700}
+.learn-remove{color:var(--text-2);font-size:20px;line-height:1}
+.learn-remove:hover{background:#ffebeb;color:#c43b42}
+.material-caption{overflow-wrap:anywhere;background:var(--green-soft);color:var(--green-2);padding:7px 12px;margin-top:8px;border-radius:8px;font-size:13px}
+.study-source{white-space:normal;word-break:break-all;align-self:flex-start;padding:6px 0;text-align:left}
+.study-panel{display:grid;gap:10px;color:var(--text)}
+.study-range{flex-wrap:wrap;font-size:13px}
+.study-page{max-width:66px;padding:7px 3px;border-radius:8px;border:1px solid var(--line-2);text-align:center}
+.study-preview summary{color:var(--green-2);cursor:pointer}
+.study-preview pre,.study-response{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.8}
+.study-preview pre{padding:10px;max-height:150px;overflow:auto;background:var(--bg-2);border-radius:8px}
+.study-panel .learn-actions{margin:10px 0}
+.modal:has(.study-panel){width:min(600px,96vw);max-width:100%}
+.modal-body:has(.study-panel){max-height:65vh;overflow-y:auto}
+.editor-bar{overflow-x:auto;scrollbar-width:none}
+.editor-bar::-webkit-scrollbar{display:none}
+@media(max-width:500px){
+ .model-panel{padding:14px;gap:8px}
+ .editor-bar .ed-btn{padding:0 4px;min-width:35px}
+ .learn-file{gap:2px;padding:8px}
+ .learn-file .learn-link,.learn-remove{padding:7px 9px}
+ .learn-open{gap:8px}
+ .learn-ext{flex-basis:35px;height:42px}
+ #ai-open-settings{padding-inline:5px}
+ .ai-context{padding-inline:12px}
+ #note-study{margin-right:4px}
+}
+@media(max-width:370px){.editor-bar .ed-canvas span,.editor-bar .ed-insert span{display:none}}

@@ -5,18 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="frame-src 'none'; object-src 'none'; base-uri 'self'">
 <meta name="theme-color" content="#ffffff">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="RUIBU">
 <meta name="application-name" content="RUIBU">
 <meta name="description" content="RUIBU · 笔记 / 日记 / 思维导图，图文自由穿插，离线可用">
 <title>RUIBU · 笔记与日记</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/learn.css">
+<link rel="stylesheet" href="css/materials.css">
+<link rel="stylesheet" href="css/goals.css">
+<link rel="stylesheet" href="css/appearance.css">
+<link rel="stylesheet" href="css/graph-theme.css">
+<link rel="stylesheet" href="css/ledger.css">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
 <body>
@@ -28,6 +30,7 @@
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="3" y="13.6" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="13.6" width="7.4" height="7.4" rx="1.8"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="12" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="18.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M9.5 4.5H4.5v5M14.5 4.5h5v5M9.5 19.5H4.5v-5M14.5 19.5h5v-5"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.1-1.6 1.4-2.7-1.2-1.8-.2-3.6 1.8-3.6h2.6c2.2 0 3.2-1.4 3.2-3.5C21 6.8 16.8 3 12 3Z"/><circle cx="7.5" cy="11.6" r=".8"/><circle cx="11" cy="7.8" r=".8"/><circle cx="16" cy="9" r=".8"/></symbol>
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4.5h9.5L19 9v10.5H5z"/><path d="M14.5 4.5V9H19"/><path d="M8.5 12.5h7M8.5 16h4.5"/></symbol>
     <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8.2 7h7.6M7.1 8.9l4 7.3M16.9 8.9l-4 7.3"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17.6 7H20M4 12h2.4M11 12h9M4 17h9M17.6 17H20"/><circle cx="15" cy="7" r="2"/><circle cx="8.8" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
@@ -54,7 +57,8 @@
   <!-- ================= 左侧边栏 ================= -->
   <aside id="sidebar">
     <div class="side-head">
-      <div class="brand">RUIBU<span class="brand-dot">·</span><span class="brand-sub">日记</span></div>
+      <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="currentColor"/><path d="m8 9 16 3-10 12Z" fill="none" stroke="white" stroke-width="1.6"/><g fill="white"><circle cx="8" cy="9" r="3.3"/><circle cx="24" cy="12" r="2.6"/><circle cx="14" cy="24" r="3.1"/></g></svg>RUIBU</div>
+      <button class="icon-btn" data-appearance title="外观与背景" aria-label="外观与背景"><svg class="ico"><use href="#i-palette"/></svg></button>
       <button class="icon-btn side-close" id="side-close"><svg class="ico"><use href="#i-close"/></svg></button>
     </div>
 
@@ -90,6 +94,10 @@
       <button class="nav-item" data-nav="ai">
         <span class="nav-ico"><svg class="ico"><use href="#i-spark"/></svg></span>
         <span class="nav-label">AI 问答</span>
+      </button>
+      <button class="nav-item" data-nav="ledger">
+        <span class="nav-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M19 8V5a1 1 0 0 0-1-1H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h14V8H6a2 2 0 0 1-2-2"/><path d="M20 12h-4a2 2 0 0 0 0 4h4"/></svg></span>
+        <span class="nav-label">收支</span>
       </button>
       <button class="nav-item" data-nav="settings">
         <span class="nav-ico"><svg class="ico"><use href="#i-settings"/></svg></span>
@@ -134,14 +142,15 @@
       <div class="pane-inner">
         <div class="composer" id="composer">
           <div class="composer-input" id="composer-open">
-            <span class="ph">现在的想法是…</span>
+            <span class="ph">记下此刻的想法，或整理一份学习资料…</span>
           </div>
           <div class="composer-bar">
             <div class="composer-tools">
               <button class="tool-btn" id="composer-img" title="添加图片"><svg class="ico"><use href="#i-image"/></svg></button>
               <button class="tool-btn" id="composer-tag" title="插入标签"><svg class="ico"><use href="#i-hash"/></svg></button>
+              <button class="tool-btn" id="composer-file" title="导入课件或文档"><svg class="ico"><use href="#i-note"/></svg>导入资料</button>
             </div>
-            <button class="send-btn" id="composer-send"><svg class="ico"><use href="#i-send"/></svg></button>
+            <button class="send-btn" id="composer-send" aria-label="新建笔记"><svg class="ico"><use href="#i-send"/></svg></button>
           </div>
         </div>
         <div class="tag-bar" id="tag-bar"></div>
@@ -155,7 +164,11 @@
         <div class="ai-log" id="ai-log"></div>
         <div class="ai-attach hidden" id="ai-attach"></div>
         <div class="ai-context">
-          <select id="ai-use-provider" aria-label="当前 AI 服务和模型"></select>
+          <div class="ai-current">
+            <select id="ai-use-provider" aria-label="切换服务商和模型"></select>
+            <div id="ai-current-id"></div>
+          </div>
+          <button id="ai-open-settings" type="button" aria-label="管理模型" title="管理模型">模型设置</button>
           <button type="button" class="ai-act primary hidden" id="ai-add-selection">选段加到笔记</button>
         </div>
         <div class="ai-input">
@@ -183,6 +196,7 @@
       <div class="pane-inner todos-pane">
         <div class="todos-heading">
           <h1>待办</h1>
+          <button type="button" id="todo-review" class="todo-link">周复盘</button>
           <button type="button" class="primary-btn" id="todo-add">
             <svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg> 新建待办
           </button>
@@ -239,20 +253,58 @@
       </section>
     </section>
 
+    <section class="pane hidden" id="view-ledger">
+      <div class="pane-inner ledger">
+        <div class="ledger-top">
+          <input id="bill-month" type="month" aria-label="选择月份">
+          <button id="bill-add" class="learn-primary">＋ 记一笔</button>
+        </div>
+        <div class="bill-totals"></div>
+        <div class="bill-tools">
+          <button id="bill-import">导入账单</button>
+          <button id="bill-analyze">AI 月度分析</button>
+          <button id="bill-export">备份收支</button>
+        </div>
+        <input hidden id="bill-file" type="file" accept="text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json,.csv,.xlsx,.json">
+        <div class="bill-hint">支持微信和支付宝导出的 CSV、XLSX 文件及收支备份。数据仅存本机，需单独备份。</div>
+        <section class="bill-analysis" hidden></section>
+        <section class="bill-chart" hidden></section>
+        <section class="bill-list"></section>
+      </div>
+    </section>
+
     <!-- 设置 -->
     <section class="pane hidden" id="view-settings">
       <div class="pane-inner narrow">
-        <div class="settings-group">
+        <button id="appearance-open" data-appearance>
+          <span class="look-icon"><svg class="ico"><use href="#i-palette"/></svg></span>
+          <span>外观与背景<small id="appearance-summary"></small></span>
+          <svg class="ico"><use href="#i-back"/></svg>
+        </button>
+        <section class="settings-group model-panel">
           <div class="settings-title">AI 模型</div>
-          <p class="settings-note">
-            每家服务可单独保存 API Key 和模型 ID。发送时，内容通过本机服务转发给所选厂商。
-          </p>
-          <select class="set-input" id="ai-provider" aria-label="AI 服务商"></select>
-          <input class="set-input" id="ai-key" type="password" placeholder="API Key" aria-label="API Key" autocomplete="off" spellcheck="false">
-          <input class="set-input" id="ai-model" type="text" placeholder="模型 ID 或豆包接入点 ID" aria-label="模型 ID" autocomplete="off" spellcheck="false">
-          <button class="row-btn" id="btn-ai-save">保存 AI 设置</button>
-          <button class="row-btn" id="btn-ai-test">测试连接</button>
-        </div>
+          <p id="ai-saved" class="learn-banner"></p>
+          <label for="ai-provider">服务商</label>
+          <select class="set-input" id="ai-provider"></select>
+          <label for="ai-key">API Key</label>
+          <input class="set-input" id="ai-key" type="password" placeholder="输入所选服务商的密钥" autocomplete="off" spellcheck="false">
+          <div class="learn-line"><label for="ai-list">模型列表</label><button id="ai-refresh" class="learn-link">刷新模型</button></div>
+          <select class="set-input" id="ai-list"></select>
+          <div class="learn-sub" id="ai-catalog-hint" role="status"></div>
+          <div class="learn-line"><label for="ai-model">模型 ID 或接入点 ID</label><button id="ai-pin" class="learn-link">☆ 收藏</button></div>
+          <input class="set-input" id="ai-model" type="text" placeholder="可直接填写官方模型 ID" autocomplete="off" spellcheck="false">
+          <label id="ai-thinking-row" class="learn-check"><input type="checkbox" id="ai-thinking">深度思考</label>
+          <div class="learn-sub">测试会发送一句简短问题，可能计费。只有保存才会更换当前配置。密钥保存在本机，不随备份导出。</div>
+          <div class="learn-actions"><button class="learn-secondary" id="btn-ai-test">测试连接</button><button class="learn-primary" id="btn-ai-save">保存并使用</button></div>
+          <div id="ai-test-status" role="status" class="learn-sub"></div>
+        </section>
+        <section class="settings-group model-panel">
+          <div class="learn-line"><div class="settings-title">大肥鱼 · 个人记忆</div><button class="learn-link" id="memory-export">导出记忆</button></div>
+          <label class="learn-check"><input id="memory-on" type="checkbox">允许在 AI 问答中使用</label>
+          <p class="learn-sub">开启后，下方内容会随每次新提问发给当前服务商，包括切换模型后。不会自动读取笔记、日记或待办。清空后保存即可删除。</p>
+          <textarea id="memory-text" class="set-input" maxlength="2000" rows="4" placeholder="例如，解释定理时先讲直觉，再给公式。每次出两道练习题。" aria-label="大肥鱼记忆"></textarea>
+          <button id="memory-save" class="learn-secondary">保存记忆</button>
+        </section>
         <div class="settings-group">
           <div class="settings-title">数据</div>
           <button class="row-btn" id="btn-export-json">导出备份（JSON）</button>
@@ -263,9 +315,8 @@
         <div class="settings-group">
           <div class="settings-title">说明</div>
           <p class="settings-note">
-            所有数据只保存在本机浏览器（IndexedDB），不上传任何服务器，断网也能用。<br>
-            清理浏览器数据会删掉笔记，请定期导出备份。<br>
-            手机上用浏览器菜单「添加到主屏幕」，就能像 App 一样打开。
+            笔记和附件保存在本机，断网也能打开。使用 AI 时会将所选内容发送至指定服务商。<br>
+            笔记备份含课件与待办。收支和个人记忆需要分别导出，外观设置仅保存在本机。
           </p>
           <p class="settings-note" id="storage-info"></p>
         </div>
@@ -276,14 +327,14 @@
         </div>
         <div class="settings-group">
           <div class="settings-title">危险操作</div>
-          <button class="row-btn danger" id="btn-clear-all">清空全部数据</button>
+          <button class="row-btn danger" id="btn-clear-all">清空本机内容及外观设置</button>
         </div>
     </section>
 
     <!-- 手机底部输入条 -->
     <div class="mobile-composer" id="mobile-composer">
-      <button class="mc-plus" id="mc-plus"><svg class="ico"><use href="#i-plus"/></svg></button>
-      <span class="mc-ph">点击新建笔记</span>
+      <button class="mc-plus" id="mc-plus" aria-label="新建笔记"><svg class="ico"><use href="#i-plus"/></svg></button>
+      <span class="mc-ph">写笔记，添加图片或课件…</span>
     </div>
   </main>
 </div>
@@ -293,6 +344,7 @@
   <header class="topbar">
     <button class="icon-btn" id="note-back" aria-label="返回笔记列表"><svg class="ico"><use href="#i-back"/></svg></button>
     <div class="topbar-title" id="note-date"></div>
+    <button class="learn-link" id="note-study">AI 总结</button>
     <div class="topbar-right">
       <button class="icon-btn" id="note-menu-btn" title="更多"><svg class="ico"><use href="#i-more"/></svg></button>
     </div>
@@ -329,6 +381,7 @@
     <button class="ed-btn" data-ed="tag" title="标签"><svg class="ico"><use href="#i-hash"/></svg></button>
     <button class="ed-btn" data-ed="album" title="从相册选图"><svg class="ico"><use href="#i-image"/></svg></button>
     <button class="ed-btn" data-ed="camera" title="拍照"><svg class="ico"><use href="#i-camera"/></svg></button>
+    <button class="ed-btn" data-ed="file" title="导入文件" aria-label="导入文件"><svg class="ico" viewBox="0 0 24 24"><path d="M20 12 11 21a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7L8 18.4a2 2 0 0 1-2.8-2.8L15 5.8"/></svg></button>
     <button type="button" class="ed-btn ed-insert hidden" id="note-insert-after" data-ed="insert-after" title="在图片后插入文字或空行" aria-label="在图片后插入文字或空行" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-insert-after"/></svg><span>插入</span></button>
     <button type="button" class="ed-btn ed-canvas" id="note-canvas-btn" data-ed="canvas" title="创建画布"><svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg><span>创建画布</span></button>
     <button class="ed-btn" data-ed="more" title="更多"><svg class="ico"><use href="#i-more"/></svg></button>
@@ -394,6 +447,7 @@
 <input type="file" id="file-image" accept="image/*" multiple hidden>
 <input type="file" id="file-camera" accept="image/*" capture="environment" hidden>
 <input type="file" id="file-json" accept=".json,application/json" hidden>
+<input type="file" id="file-material" accept=".pdf,.docx,.pptx,.md,.txt,application/pdf,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple hidden>
 <input type="file" id="file-html" accept=".html,.htm,.csv,.txt" hidden>
 
 <!-- 右键 / 长按菜单 -->
@@ -430,8 +484,14 @@
 <script src="js/canvas.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/model-settings.js"></script>
+<script src="js/materials.js"></script>
+<script src="js/study.js"></script>
 <script src="js/todos.js"></script>
 <script src="js/note-graph.js"></script>
+<script src="js/appearance.js"></script>
+<script src="js/bill-import.js"></script>
+<script src="js/ledger.js"></script>
 <script src="js/app.js"></script>
 <script>
 /* 注册 Service Worker：https 或 localhost 下可用，从而支持「安装到桌面」 */

@@ -24,13 +24,11 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import javax.net.ssl.HttpsURLConnection;
-
 /**
  * 极简 HTTP 服务（只给 App 自己的 WebView 用）：
  *  · 静态文件从 APK 的 assets 里读（网页版本体）
  *  · /api/snapshot 读写本地数据文件，行为和电脑上的 sync-server.js 一致
- *  · /api/ai 转发 DeepSeek（WebView 里直连会被跨域拦掉）
+ *  · /api/ai 只向预设 AI 服务商查询模型和发送对话
  */
 public class MiniServer {
 
@@ -45,6 +43,7 @@ public class MiniServer {
     static {
         MIME.put("html", "text/html; charset=utf-8");
         MIME.put("js", "application/javascript; charset=utf-8");
+        MIME.put("wasm", "application/wasm");
         MIME.put("css", "text/css; charset=utf-8");
         MIME.put("json", "application/json; charset=utf-8");
         MIME.put("webmanifest", "application/manifest+json; charset=utf-8");
@@ -229,25 +228,37 @@ public class MiniServer {
         try {
             JSONObject request = new JSONObject(json);
             String provider = request.optString("provider", "deepseek");
-            String endpoint;
+            String base;
             switch (provider) {
-                case "deepseek": endpoint = "https://api.deepseek.com/chat/completions"; break;
-                case "openai": endpoint = "https://api.openai.com/v1/chat/completions"; break;
-                case "anthropic": endpoint = "https://api.anthropic.com/v1/messages"; break;
-                case "doubao": endpoint = "https://ark.cn-beijing.volces.com/api/v3/chat/completions"; break;
-                case "xai": endpoint = "https://api.x.ai/v1/chat/completions"; break;
+                case "deepseek": base = "https://api.deepseek.com"; break;
+                case "openai": base = "https://api.openai.com/v1"; break;
+                case "anthropic": base = "https://api.anthropic.com/v1"; break;
+                case "doubao": base = "https://ark.cn-beijing.volces.com/api/v3"; break;
+                case "xai": base = "https://api.x.ai/v1"; break;
+                case "qwen": base = "https://dashscope.aliyuncs.com/compatible-mode/v1"; break;
+                case "kimi": base = "https://api.moonshot.cn/v1"; break;
+                case "zhipu": base = "https://open.bigmodel.cn/api/paas/v4"; break;
                 default: throw new JSONException("Unknown provider");
             }
-            String key = request.getString("key");
+            String key = request.optString("key");
+            if (!(request.opt("key") instanceof String) || !key.matches("[!-~]{1,4096}")) {
+                throw new JSONException("Invalid key");
+            }
+            boolean anthropic = "anthropic".equals(provider);
+            if (request.has("action")) {
+                if (!"models".equals(request.optString("action"))) throw new JSONException("Unknown action");
+                relayAI(base + (anthropic ? "/models?limit=1000" : "/models"), anthropic, null, key, out);
+                return;
+            }
             JSONObject payload = request.optJSONObject("payload");
             if (payload == null && "deepseek".equals(provider)) {
                 request.remove("key");
                 request.remove("provider");
                 payload = request;
             }
-            if (key.isEmpty() || payload == null || payload.optString("model").isEmpty()
+            if (payload == null || payload.optString("model").trim().isEmpty()
                     || payload.optJSONArray("messages") == null) throw new JSONException("Missing API parameters");
-            relayAI(endpoint, "anthropic".equals(provider), payload.toString(), key, out);
+            relayAI(base + (anthropic ? "/messages" : "/chat/completions"), anthropic, payload.toString(), key, out);
         } catch (JSONException invalid) {
             byte[] error = "{\"error\":{\"message\":\"AI 服务、密钥或请求格式不正确\"}}".getBytes("UTF-8");
             writeHead(out, "400 Bad Request", "application/json; charset=utf-8", error.length, "no-store");
@@ -262,25 +273,25 @@ public class MiniServer {
         try {
             URL u = new URL(endpoint);
             conn = (HttpURLConnection) u.openConnection();
-            if (conn instanceof HttpsURLConnection) {
-                ((HttpsURLConnection) conn).setSSLSocketFactory(((HttpsURLConnection) conn).getSSLSocketFactory());
-            }
-            conn.setRequestMethod("POST");
+            boolean list = payload == null;
+            conn.setRequestMethod(list ? "GET" : "POST");
+            conn.setUseCaches(false);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setInstanceFollowRedirects(false);
             if (anthropic) {
                 conn.setRequestProperty("x-api-key", key);
                 conn.setRequestProperty("anthropic-version", "2023-06-01");
             } else conn.setRequestProperty("Authorization", "Bearer " + key);
-            conn.setDoOutput(true);
             conn.setConnectTimeout(20000);
-            conn.setReadTimeout(120000);
-            byte[] body = payload.getBytes("UTF-8");
-            conn.setFixedLengthStreamingMode(body.length);
-            OutputStream os = conn.getOutputStream();
-            os.write(body);
-            os.flush();
-            os.close();
+            conn.setReadTimeout(list ? 20000 : 120000);
+            if (!list) {
+                conn.setDoOutput(true);
+                byte[] body = payload.getBytes("UTF-8");
+                conn.setFixedLengthStreamingMode(body.length);
+                try (OutputStream os = conn.getOutputStream()) {
+                    os.write(body);
+                }
+            }
             code = conn.getResponseCode();
             InputStream is = (code >= 400) ? conn.getErrorStream() : conn.getInputStream();
             resp = readAll(is);

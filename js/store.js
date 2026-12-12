@@ -249,6 +249,7 @@
 
   function normalizeBlock(b) {
     if (!b.id) b.id = uid('b_');
+    if (b.type === 'file' && b.file && /^mat_[a-f0-9]{32}$/.test(b.file.id) && typeof b.file.name === 'string') return b;
     if (b.type === 'image') return b;
     b.type = 'text';
     if (!b.items || !b.items.length) {
@@ -287,6 +288,8 @@
       });
     });
     n.text = texts.join('\n').trim();
+    if (!n.text) n.text = (n.blocks || []).filter(function (b) { return b.type === 'file'; })
+      .map(function (b) { return b.file.name; }).join('\n');
     n.imageIds = imgs.concat(inline);
     n.tags = extractTags(n.text);
     if (!n.kind) n.kind = 'note';
@@ -387,7 +390,11 @@
   }
 
   function deleteNote(id) {
+    var old = getNote(id);
     state.notes = state.notes.filter(function (n) { return n.id !== id; });
+    if (old) (old.blocks || []).forEach(function(b) {
+      if (b.type === 'file') releaseFile(b.file.id);
+    });
     state.tomb[id] = now();
     // 清理引用该笔记的画布节点
     state.boards.forEach(function (b) {
@@ -416,6 +423,7 @@
       var k = opts.keyword.toLowerCase();
       list = list.filter(function (n) {
         return (n.text || '').toLowerCase().indexOf(k) !== -1 ||
+          (n.blocks || []).some(function (b) { return b.type === 'file' && b.file.name.toLowerCase().includes(k); }) ||
           (n.tags || []).some(function (t) { return t.toLowerCase().indexOf(k) !== -1; });
       });
     }
@@ -598,10 +606,17 @@
 
   /* ---------- 导出 ---------- */
   function download(filename, content, mime) {
-    if (window.RuibuMobile && window.RuibuMobile.platform === 'harmony' && typeof content === 'string') {
-      return window.RuibuMobile.request('export', JSON.stringify({ name: filename, content: content }))
-        .then(function (saved) { if (saved) UI.toast('文件已保存'); })
-        .catch(function () { UI.toast('文件保存失败，请重试'); });
+    if (window.RuibuExport && typeof content === 'string') {
+      try {
+        if (!window.RuibuExport.begin(filename)) throw new Error('已在导出，请稍后再试');
+        for (var start = 0, end; start < content.length; start = end) {
+          end = Math.min(content.length, start + 65536);
+          if (end < content.length && /[\uD800-\uDBFF]/.test(content[end - 1])) end--;
+          if (!window.RuibuExport.append(content.slice(start, end))) throw new Error('本机存储不足');
+        }
+        window.RuibuExport.finish();
+      } catch (err) { UI.toast(err.message || '导出失败'); }
+      return true;
     }
     var blob = content instanceof Blob ? content : new Blob([content], { type: mime || 'application/json' });
     var url = URL.createObjectURL(blob);
@@ -616,9 +631,29 @@
     }, 800);
   }
 
-  function exportJSON() {
-    var imgs = collectImages();
-    var payload = { app: 'mindnote', version: 1, exportedAt: now(), state: state, images: imgs };
+  function fileIds(notes) {
+    var ids = new Set();
+    (notes || []).forEach(function(n) {
+      (n.blocks || []).forEach(function(b) {
+        if (b.type === 'file' && b.file && /^mat_[a-f0-9]{32}$/.test(b.file.id)) ids.add(b.file.id);
+      });
+    });
+    return ids;
+  }
+  async function releaseFile(id) {
+    if (fileIds(state.notes).has(id)) return;
+    try { await saveNow(); await DB.del('kv', 'material:' + id); }
+    catch (_) { UI.toast('请检查本机剩余空间'); }
+  }
+  async function exportJSON() {
+    var payload = snapshot();
+    payload.state = JSON.parse(JSON.stringify(state));
+    payload.materials = {};
+    for (var id of fileIds(payload.state.notes)) {
+      var data = await DB.get('kv','material:' + id);
+      if (!data) throw new Error('有附件缺失，无法生成完整备份');
+      payload.materials[id] = data;
+    }
     var d = new Date();
     var stamp = d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) + '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2);
     return download('mindnote-backup-' + stamp + '.json', JSON.stringify(payload));
@@ -626,6 +661,13 @@
 
   async function importJSON(obj) {
     if (!obj || !obj.state) throw new Error('文件格式不正确');
+    var files = fileIds(obj.state.notes);
+    for (var fid of files) {
+      var src = obj.materials && obj.materials[fid];
+      if (typeof src !== 'string' || !/^data:[^,]*;base64,/.test(src) || src.length > 29 * 1024 * 1024)
+        throw new Error('备份中的附件缺失或格式不正确');
+    }
+    for (var fileId of files) await DB.set('kv','material:' + fileId,obj.materials[fileId]);
     if (obj.images) {
       for (var k in obj.images) {
         imgCache[k] = obj.images[k];
@@ -652,6 +694,8 @@
       var existing = tasks.get(task.id);
       if (existing && existing.updatedAt > task.updatedAt) return;
       tasks.set(task.id, {
+        ...Todos.goalFields(task),
+        ...(typeof task.sourceNote === 'string' && getNote(task.sourceNote) ? {sourceNote:task.sourceNote} : {}),
         id: task.id, title: task.title.trim().slice(0, 160),
         ...(task.dueDate !== undefined ? { dueDate: /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate || '') ? task.dueDate : null } : {}),
         dueAt: Number.isFinite(task.dueAt) && task.dueAt > 0 ? task.dueAt : null,
@@ -661,6 +705,8 @@
       });
     });
     state.todos = Array.from(tasks.values());
+    Todos.mergeReviews(state, incoming);
+    normalizeAll();
     state.notes.sort(function (a, b) { return b.createdAt - a.createdAt; });
     await saveNow();
   }
@@ -817,6 +863,7 @@
     deleteBoard: deleteBoard,
 
     exportJSON: exportJSON,
+    releaseFile: releaseFile,
     importJSON: importJSON,
     snapshot: snapshot,
     mergeSnapshot: mergeSnapshot,

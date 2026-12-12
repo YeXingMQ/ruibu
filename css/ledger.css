@@ -1,0 +1,43 @@
+.ledger{max-width:730px;display:grid;gap:16px}
+.ledger-top,.bill-tools,.bill-bar,.bill-row{display:flex;align-items:center;gap:10px}
+.ledger-top{justify-content:space-between}
+.ledger-top input,.bill-form input,.bill-form select{
+  border:1px solid var(--line-2);background:var(--bg);border-radius:10px;color:var(--text);
+  min-width:0;max-width:100%;font:inherit;padding:8px 10px;height:42px
+}
+.ledger-top input{font-weight:600;max-width:58%}
+.bill-list,.bill-analysis,.bill-chart,.bill-totals{padding:18px;background:var(--bg);box-shadow:var(--lift);border-radius:17px}
+.ledger h3{font-size:15px;margin:0 0 10px}
+.bill-totals{
+  display:grid;grid-template-columns:1fr 1fr;gap:12px;color:#fff;
+  background:radial-gradient(ellipse at top right,#ffffff2b,transparent 65%),var(--green);font-size:13px
+}
+.bill-totals div{min-width:0;overflow-wrap:anywhere}
+.bill-totals div:first-child{grid-column:span 2}
+.bill-totals b{font-size:19px;display:block;font-weight:600}
+.bill-totals div:first-child b{font-size:29px}
+.bill-tools{gap:7px}
+.bill-tools button{flex:1;min-height:42px;background:var(--bg);color:var(--green-2);border-radius:11px;font-size:14px;font-weight:550;padding:0 4px}
+.bill-tools button:disabled{color:var(--text-3)}
+.bill-hint{font-size:13px;color:var(--text-2);margin:0}
+.bill-bar{font-size:14px;padding:4px 0}
+.bill-bar progress{flex:1;height:12px;min-width:0;accent-color:var(--green)}
+.bill-bar span:last-child{min-width:76px;text-align:right}
+.bill-analysis{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bill-row{width:100%;font-size:14px;border-top:1px solid var(--line);padding:13px 0}
+.bill-row:hover{background:var(--bg-2)}
+.bill-row span,.bill-row small{color:var(--text-2);flex:none}
+.bill-row strong{font-weight:550;flex:none}
+.bill-row b{margin-left:auto;overflow-wrap:anywhere}
+.bill-row .in{color:var(--green-2)}
+.bill-form{display:grid;gap:12px;max-height:52vh;overflow-y:auto}
+.bill-form label{display:grid;gap:5px}
+.bill-form select,.bill-form input{width:100%}
+.modal-actions button.primary:hover{background:var(--green);filter:brightness(.95)}
+@media(max-width:480px){
+  .ledger{gap:12px}
+  .bill-tools button{font-size:13px}
+  .bill-chart,.bill-list,.bill-analysis{padding:14px}
+  .bill-row{gap:7px}
+  .modal-actions button{padding-inline:14px}
+}

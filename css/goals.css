@@ -1,0 +1,107 @@
+/* 待办页沿用主题的背景与强调色。 */
+.todos-pane,.todo-fields,.weekly-review {
+  --goal-accent:var(--green-2);
+  --goal-accent:color-mix(in srgb,var(--green-2) 68%,var(--text));
+  --goal-gold:#92610a;
+  --goal-warm:#fff5db;
+}
+html[data-dark="true"] :is(.todos-pane,.todo-fields,.weekly-review) {
+  --goal-gold:#f4cc83;
+  --goal-warm:#403522;
+  color-scheme:dark;
+}
+.todos-heading #todo-review,.review-ai,.todo-source {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  color:var(--goal-accent);background:var(--green-soft);font-weight:600;
+}
+.todos-heading #todo-review{margin-left:auto;padding:8px 12px;border-radius:10px;min-height:38px;}
+.todos-heading #todo-add{min-height:38px;}
+.todos-pane .todo-permissions{flex-wrap:wrap;gap:4px 10px;background:transparent;padding:0;font-size:12px;}
+.todos-pane .todo-permissions .todo-link{color:var(--goal-accent);padding-left:0;}
+.todos-pane .todo-quick{background:var(--bg);border-color:var(--line-2);border-radius:14px;margin-bottom:18px;}
+.todos-pane .todo-quick:focus-within{border-color:var(--green);}
+.todo-quick input{color:var(--text);}
+.todo-quick input::placeholder{color:var(--text-3);}
+.todo-quick .todo-link{padding:5px 11px;border-radius:9px;color:var(--goal-accent);background:var(--green-soft);font-weight:600;}
+.todo-filters button,.todo-date-shortcuts button{background:var(--bg-2);color:var(--text-2);}
+.todo-filters button{display:inline-flex;gap:6px;align-items:center;min-height:36px;border-radius:10px;}
+.todo-filters button[aria-pressed="true"]{color:var(--goal-accent);background:var(--green-soft);}
+.todo-count{font-size:12px;font-variant-numeric:tabular-nums;}
+.todo-group{margin-top:20px;}
+.todo-group h2{margin:0 0 8px 4px;display:flex;align-items:center;gap:12px;}
+.todo-group h2::after{content:"";flex:1;height:1px;background:var(--line-2);}
+.todo-group .todo-overdue,.todo-fields .todo-overdue{color:var(--danger);}
+.todo-group .todo-row,.todo-completed .todo-row{
+  background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:13px;margin:8px 0;
+  column-gap:8px;row-gap:9px;
+}
+.todo-row input[type="checkbox"]{height:19px;width:19px;cursor:pointer;}
+.todo-row .todo-time{color:var(--text-2);}
+.todo-row .todo-actions{gap:2px;}
+.todo-actions .todo-link{color:var(--text-2);border-radius:8px;padding:3px 6px;min-height:28px;}
+.todo-actions .todo-link:hover{background:var(--bg-2);color:var(--goal-accent);}
+.todo-actions .todo-link:last-child:hover{color:var(--danger);}
+.todo-row .todo-source{margin:3px 6px 0 0;border-radius:7px;font-size:12px;vertical-align:middle;gap:4px;}
+.todo-row .todo-source .ico{width:14px;height:14px;}
+.todo-completed summary{font-size:14px;padding:6px 3px;}
+.goal-pending{padding:4px 9px;border-radius:20px;font-size:12px;color:var(--goal-gold);background:var(--goal-warm);}
+.todo-empty{background:var(--bg-2);padding:26px 12px;border-radius:14px;color:var(--text-2);text-align:center;font-size:14px;}
+
+/* 进度与奖励 */
+.goal-progress,.goal-reward{grid-column:2/-1;display:flex;align-items:center;gap:8px;font-size:13px;}
+.goal-progress{color:var(--goal-accent);font-variant-numeric:tabular-nums;flex-wrap:wrap;font-weight:550;}
+.goal-progress progress{min-width:36px;width:0;flex:1;height:7px;appearance:none;border:none;border-radius:8px;background:var(--line-2);overflow:hidden;}
+.goal-progress progress::-webkit-progress-bar{background:var(--line-2);}
+.goal-progress progress::-webkit-progress-value{background:var(--green-2);border-radius:8px;}
+.goal-step{border-radius:9px;min-height:34px;min-width:39px;background:var(--bg-2);color:var(--text-2);font-size:15px;font-weight:600;}
+.goal-step:last-child{background:var(--green-soft);color:var(--goal-accent);}
+.goal-step:disabled,.review-ai:disabled,.review-dates button:disabled{opacity:.45;cursor:default;}
+.goal-reward{color:var(--goal-gold);overflow-wrap:anywhere;justify-content:space-between;}
+.goal-reward button{color:var(--goal-gold);background:var(--goal-warm);border-radius:9px;padding:7px 10px;}
+.goal-fields{font-size:14px;border-top:1px solid var(--line-2);padding-top:5px;}
+.goal-fields summary{color:var(--goal-accent);cursor:pointer;padding:6px 0;}
+.goal-numbers{display:grid;gap:10px;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.9fr);margin:4px 0 10px;}
+.goal-numbers input,.goal-numbers select,.todo-fields input[type=date],.todo-fields input[type=datetime-local]{
+  background:var(--bg-2);color:var(--text);border:1px solid var(--line-2);border-radius:9px;padding:8px 5px;min-width:0;width:100%;height:40px;
+}
+.todo-fields,.weekly-review{max-height:calc(100vh - 208px);max-height:calc(100dvh - 208px);overflow:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr);}
+.todo-fields .todo-clear-date{color:var(--goal-accent);}
+.todo-fields p:empty{display:none;}
+
+/* 周复盘 */
+.weekly-review{display:grid;gap:10px;overflow-wrap:anywhere;min-width:0;}
+.weekly-review small,.review-hint{font-size:12px;color:var(--text-2);}
+.weekly-review textarea{min-height:76px;margin-top:5px;display:block;}
+.review-dates{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;color:var(--text);font-weight:600;}
+.review-dates button{color:var(--goal-accent);border-radius:8px;padding:6px;background:var(--bg-2);}
+.review-stats,.review-report{border-radius:14px;background:var(--green-soft);color:var(--goal-accent);padding:13px 16px;}
+.review-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-variant-numeric:tabular-nums;}
+.review-stats>div{display:grid;gap:4px;}
+.review-stats strong{font-size:24px;line-height:1.2;}
+.review-stats span{grid-column:1/-1;border-top:1px solid var(--line-2);padding-top:8px;font-size:13px;}
+.review-consent{display:flex;align-items:center;gap:7px;font-size:13px;}
+.review-consent input{accent-color:var(--green-2);width:16px;height:16px;}
+.review-ai{padding:8px 14px;border-radius:10px;justify-self:start;}
+.review-ai .ico{width:17px;height:17px;}
+.review-hint:empty{display:none;}
+.review-report{background:var(--bg-2);color:var(--text);line-height:1.75;white-space:pre-wrap;}
+.review-report strong{font-weight:600;color:var(--goal-accent);display:block;margin-bottom:6px;}
+@media(pointer:coarse){
+  .goal-step,.goal-reward button,.review-ai,.review-dates button,.review-consent,.todo-actions .todo-link{min-height:42px;min-width:42px;}
+  .todo-actions{margin-block:-8px;}
+}
+@media(max-width:420px){
+  .todos-heading{gap:6px;}
+  .todos-heading #todo-review{padding:7px 8px;}
+  .todos-heading #todo-add{padding-inline:10px;}
+  .todo-group .todo-row,.todo-completed .todo-row{padding:11px;column-gap:6px;}
+  .goal-progress,.goal-reward{grid-column:1/-1;}
+  .goal-progress,.todo-filters{gap:5px;}
+  .todo-filters button{padding-inline:8px;}
+  .review-dates span{font-size:12px;}
+}
+@media(max-width:360px){
+  .review-dates span{order:-1;width:100%;text-align:center;}
+  .goal-numbers{gap:6px;}
+  .todos-heading #todo-review .ico{display:none;}
+}

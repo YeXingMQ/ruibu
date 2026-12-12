@@ -1,0 +1,14 @@
+/* 笔记关系图，字号和手势区域由 style.css 统一定义。 */
+:root{--graph-diary:#8575ae;}
+html[data-dark=true]{--graph-diary:#c3aeed;}
+#note-graph{background:var(--bg-2);}
+.graph-tools,.graph-link-form select{background:var(--bg);}
+.graph-toolbar input[type=search],.graph-local select,.graph-btn{background:var(--bg-2);}
+.graph-tags{scrollbar-color:var(--line-2) transparent;}
+.graph-btn:hover,.graph-btn-primary,.graph-tags .graph-btn[aria-pressed="true"]{
+  background:var(--green-soft);
+  color:var(--green-2);
+}
+html[data-dark=true] .graph-link-error{color:#ff9999;}
+#graph-canvas{background-image:radial-gradient(var(--line-2) 1px,transparent 1px);}
+#graph-summary,.graph-selection{background:var(--bg);border-color:var(--line-2);}

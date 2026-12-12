@@ -22,6 +22,7 @@ let DATA_FILE = path.join(ROOT, 'sync-data.json');
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.wasm': 'application/wasm',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -200,12 +201,16 @@ function lanIPs() {
   return out;
 }
 
-const AI_ENDPOINTS = {
-  deepseek: 'https://api.deepseek.com/chat/completions',
-  openai: 'https://api.openai.com/v1/chat/completions',
-  anthropic: 'https://api.anthropic.com/v1/messages',
-  doubao: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
-  xai: 'https://api.x.ai/v1/chat/completions'
+// 只根据服务商和操作选择固定地址，不接收客户端传入的 URL。
+const AI_BASES = {
+  deepseek: 'https://api.deepseek.com',
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com/v1',
+  doubao: 'https://ark.cn-beijing.volces.com/api/v3',
+  xai: 'https://api.x.ai/v1',
+  qwen: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+  kimi: 'https://api.moonshot.cn/v1',
+  zhipu: 'https://open.bigmodel.cn/api/paas/v4'
 };
 
 function handleAI(req, res) {
@@ -215,6 +220,7 @@ function handleAI(req, res) {
   }
   let body = '';
   let tooBig = false;
+  req.setEncoding('utf8');
   req.on('data', c => {
     if (tooBig) return;
     body += c;
@@ -232,24 +238,32 @@ function handleAI(req, res) {
     } catch (e) {
       return sendJSON(res, 400, { error: { message: '请求格式不对' } });
     }
-    if (!obj || typeof obj.key !== 'string' || !obj.key) return sendJSON(res, 400, { error: { message: '缺少 API Key' } });
-    const provider = obj.provider || 'deepseek';
-    if (!Object.hasOwn(AI_ENDPOINTS, provider)) return sendJSON(res, 400, { error: { message: '未知 AI 服务' } });
+    if (!obj || typeof obj.key !== 'string' || !/^[!-~]{1,4096}$/.test(obj.key)) {
+      return sendJSON(res, 400, { error: { message: '请检查 API Key 格式' } });
+    }
+    const provider = obj.provider === undefined ? 'deepseek' : obj.provider;
+    if (typeof provider !== 'string' || !Object.hasOwn(AI_BASES, provider) ||
+        (obj.action !== undefined && obj.action !== 'models')) {
+      return sendJSON(res, 400, { error: { message: '未知 AI 服务或操作' } });
+    }
+    const list = obj.action === 'models';
+    const claude = provider === 'anthropic';
+    const suffix = list ? (claude ? '/models?limit=1000' : '/models') : (claude ? '/messages' : '/chat/completions');
     const payload = obj.payload || { model: obj.model || 'deepseek-flash', messages: obj.messages || [], stream: false };
-    if (!payload || typeof payload.model !== 'string' || !Array.isArray(payload.messages)) {
+    if (!list && (typeof payload.model !== 'string' || !payload.model.trim() || !Array.isArray(payload.messages))) {
       return sendJSON(res, 400, { error: { message: '模型或消息格式不正确' } });
     }
 
     try {
-      const auth = provider === 'anthropic'
+      const auth = claude
         ? { 'x-api-key': obj.key, 'anthropic-version': '2023-06-01' }
         : { Authorization: 'Bearer ' + obj.key };
-      const r = await fetch(AI_ENDPOINTS[provider], {
-        method: 'POST',
+      const r = await fetch(AI_BASES[provider] + suffix, {
+        method: list ? 'GET' : 'POST',
         headers: { 'Content-Type': 'application/json', ...auth },
-        body: JSON.stringify(payload),
+        body: list ? undefined : JSON.stringify(payload),
         redirect: 'error',
-        signal: AbortSignal.timeout(120000)
+        signal: AbortSignal.timeout(list ? 20000 : 120000)
       });
       const text = await r.text();
       res.writeHead(r.status, {
@@ -266,7 +280,7 @@ function handleAI(req, res) {
 
 /**
  * 启动同步服务（也可被桌面端 require 后以自定义端口 / 数据目录启动）
- * @param {{port?:number, root?:string, dataFile?:string, quiet?:boolean}} opts
+ * @param {{port?:number, root?:string, dataFile?:string, quiet?:boolean, host?:string}} opts
  */
 function start(opts) {
   opts = opts || {};
@@ -279,7 +293,7 @@ function start(opts) {
 
   return new Promise((resolve, reject) => {
     srv.once('error', reject);
-    srv.listen(PORT, '0.0.0.0', () => {
+    srv.listen(PORT, opts.host || '0.0.0.0', () => {
       if (!opts.quiet) {
         const ips = lanIPs();
         console.log('');
