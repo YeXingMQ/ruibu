@@ -2,14 +2,14 @@
 var Ledger = (function () {
   'use strict';
   const key = 'ledger:v1', $ = s => document.querySelector(s);
-  const month = $('#bill-month'), file = $('#bill-file'), report = $('.bill-analysis');
+  const month = $('#bill-month'), file = $('#bill-file');
   const categories = ['餐饮','购物','交通','生活','学习','娱乐','医疗','转账','工资','其他'];
   const date = () => {
     const now = new Date();
     return new Date(now - now.getTimezoneOffset()*60000).toISOString().slice(0,10);
   };
   const yuan = cents => (cents/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
-  let rows = null, generation = 0, busy = false;
+  let rows = null, imported = [], busy = false;
   function node(tag, text, cls) {
     const el = document.createElement(tag);
     if (text) el.textContent = text;
@@ -43,9 +43,6 @@ var Ledger = (function () {
   }
   const selected = () => rows.filter(r=>r.date.slice(0,7) === month.value);
   function render() {
-    generation++;
-    report.hidden = true;
-    report.replaceChildren();
     const items = selected(), {income, cost, groups} = summarize(items);
     const totals = $('.bill-totals'), chart = $('.bill-chart'), list = $('.bill-list');
     totals.replaceChildren();
@@ -54,8 +51,8 @@ var Ledger = (function () {
       block.append(node('b', '¥' + yuan(value)));
       totals.append(block);
     }
-    $('#bill-analyze').disabled = !items.length;
     $('#bill-export').disabled = !rows.length;
+    $('#bill-undo').hidden = !imported.length;
     chart.hidden = !groups.length;
     chart.replaceChildren(node('h3','支出去向'));
     for (const [name,value] of groups) {
@@ -84,16 +81,17 @@ var Ledger = (function () {
     more.onclick = next;
     next();
   }
-  async function commit(data, focus) {
+  async function commit(data, focus, batch = imported) {
     if (busy || !rows) return;
     if (data.length > 50000) return UI.toast('本机账本最多保存 5 万条记录');
     busy = true;
     const previous = rows;
     try {
       data.sort((a,b)=>b.date.localeCompare(a.date));
-      await DB.set('kv', key, data);
+      await DB.set('kv', key, {rows:data, imported:batch});
       if (previous !== rows) return;
       rows = data;
+      imported = batch;
       if (focus) month.value = focus.slice(0,7);
       render();
       UI.toast('收支已保存');
@@ -161,46 +159,39 @@ var Ledger = (function () {
       info.append(node('p','收入 ¥'+yuan(income)+' · 支出 ¥'+yuan(cost)),
         node('p',skipped+' 导入前请核对合计。仅保留日期、类别、收支金额、来源和去重标识。'));
       if (await UI.modal({title:'导入 '+fresh.length+' 笔收支？',bodyNode:info,actions:[cancel,{label:'导入',value:true,cls:'primary'}]}))
-        await commit([...fresh,...rows],fresh[0].date);
+        await commit([...fresh,...rows],fresh[0].date,fresh);
     } catch (err) { UI.toast(err instanceof SyntaxError ? '无法读取备份' : err.message,3600); }
     finally { $('#bill-import').disabled = false; }
   }
-  async function analyze() {
-    if (!AI.hasKey()) return UI.toast('请先在设置中配置 AI 模型');
-    const settings = AI.config(), id = generation;
-    const items = selected(), {income,cost,groups} = summarize(items);
-    const text = month.value + '，' + items.length + ' 笔，收入 '+yuan(income)+' 元，支出 '+yuan(cost)+' 元。\n' +
-      groups.map(([c,v])=>c+' '+yuan(v)+' 元').join('，');
-    const body = node('div','将发送下方汇总给 '+AI.label(settings.provider,settings.model)+'，可能计费。');
-    body.append(node('p',text,'learn-banner'),node('small','不发送单笔明细、对话或个人记忆。'));
-    if (!await UI.modal({title:'确认月度汇总',bodyNode:body,actions:[cancel,{label:'发送汇总',value:true,cls:'primary'}]})) return;
-    $('#bill-analyze').disabled = true;
-    report.hidden = false;
-    report.textContent = '正在分析…';
-    try {
-      const reply = await AI.chat([{role:'user',content:'仅根据这份人民币月度汇总，用简短中文描述支出结构并列出两条值得回顾的消费习惯。不要推测未知信息或作投资建议。\n'+text}],settings);
-      if (id !== generation) return;
-      report.textContent = reply.ok ? ModelSettings.resultLabel(settings,reply)+'\n\n'+reply.text : reply.error;
-    } catch (_) {
-      if (id === generation) report.textContent = '暂时无法获取分析，请稍后重试。';
-    } finally { if (id===generation) $('#bill-analyze').disabled = false; }
-  }
   $('#bill-add').onclick = () => edit();
   $('#bill-import').onclick = () => file.click();
-  $('#bill-analyze').onclick = analyze;
+  $('#bill-undo').onclick = async () => {
+    if (!rows || !imported.length || busy) return;
+    if (!await UI.confirm('撤销上次导入？','会移除该批次中尚未编辑的记录。','撤销导入')) return;
+    const originals = new Map(imported.map(row => [row.id, row]));
+    await commit(rows.filter(row => {
+      const original = originals.get(row.id);
+      return !original || original.date !== row.date || original.cents !== row.cents ||
+        original.kind !== row.kind || original.category !== row.category;
+    }),null,[]);
+  };
   $('#bill-export').onclick = () => Store.download('ruibu-ledger-'+date()+'.json',JSON.stringify({type:key,rows}));
   file.onchange = readFile;
   month.onchange = () => { if (!month.value) month.value=date().slice(0,7); if(rows)render(); };
   function reset() {
     rows = null;
-    generation++;
+    imported = [];
     month.value = '';
-    for (const el of document.querySelectorAll('.bill-list,.bill-totals,.bill-chart,.bill-analysis')) el.replaceChildren();
+    for (const el of document.querySelectorAll('.bill-list,.bill-totals,.bill-chart')) el.replaceChildren();
   }
   async function open() {
     if (!month.value) month.value = date().slice(0,7);
     try {
-      if (!rows) rows = await DB.get('kv',key) || [];
+      if (!rows) {
+        const saved = await DB.get('kv',key);
+        rows = Array.isArray(saved) ? saved : (saved && saved.rows) || [];
+        imported = (saved && saved.imported) || [];
+      }
       render();
     } catch (_) { UI.toast('本机账本读取失败'); }
   }

@@ -16,6 +16,7 @@ def run(browser,width):
         p.wait_for_selector('.bill-totals b')
     def confirm():
         p.click('#modal-actions .primary')
+    p.click("#guide-skip")
     show()
     p.click('#bill-add')
     p.fill('.bill-form input[type=text]','18.20')
@@ -39,14 +40,14 @@ def run(browser,width):
     show()
     assert p.locator('.bill-row').count()==2
     assert p.evaluate('document.querySelector(".ledger").scrollWidth<=document.querySelector(".ledger").clientWidth+1')
-    p.evaluate("AI.save('deepseek','mock','ds-one',false)")
-    requests.clear()
-    p.click('#bill-analyze')
+    assert p.locator('#bill-analyze').count()==0
     assert not requests
+    p.click('#bill-undo')
     confirm()
-    p.wait_for_selector('.bill-analysis:has-text("snapshot-123")')
-    msg=str(requests[-1])
-    assert '38.20' in msg and all(s not in msg for s in ('private123','1234567898765','30.11','8.09'))
+    p.wait_for_selector('.bill-totals:has-text("8.09")')
+    p.set_input_files('#bill-file',statement)
+    confirm()
+    p.wait_for_selector('.bill-totals:has-text("38.20")')
     with p.expect_download() as download:
         p.click('#bill-export')
     backup=download.value.path().read_bytes()

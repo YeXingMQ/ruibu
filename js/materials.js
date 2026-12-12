@@ -39,8 +39,10 @@
       reader.onload = () => resolve(reader.result);
       reader.readAsDataURL(file.slice(0, file.size, type));
     });
-    const random = crypto.getRandomValues(new Uint8Array(16));
-    const id = 'mat_' + Array.from(random, n => n.toString(16).padStart(2, '0')).join('');
+    const digest = crypto.subtle
+      ? new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())).slice(0, 16)
+      : crypto.getRandomValues(new Uint8Array(16));
+    const id = 'mat_' + Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
     return { id, name: file.name, type, size: file.size, data };
   }
 

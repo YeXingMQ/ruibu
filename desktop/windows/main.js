@@ -8,6 +8,11 @@ const fs = require('fs');
 const SMOKE = process.argv.indexOf('--smoke-test') >= 0 || process.env.MINDNOTE_SMOKE === '1';
 const APP_DIR = path.join(__dirname, 'app');
 const DATA_FILE = path.join(app.getPath('userData'), 'sync-data.json');
+let installationId = '';
+try {
+  const marker = fs.readFileSync(path.join(path.dirname(process.execPath), '.ruibu-guide'), 'utf8').trim();
+  if (/^[0-9a-f]{32}$/.test(marker)) installationId = marker;
+} catch (_) { /* Portable and development builds use the app version. */ }
 
 // 启动诊断日志（打包后排查用）
 const DIAG = path.join(require('os').tmpdir(), 'ruibu-main.log');
@@ -39,7 +44,7 @@ async function startServer() {
   let lastErr = null;
   for (let port = PORT_FROM; port <= PORT_TO; port++) {
     try {
-      const r = await sync.start({ port, root: APP_DIR, dataFile: DATA_FILE, host: '127.0.0.1', quiet: true });
+      const r = await sync.start({ port, root: APP_DIR, dataFile: DATA_FILE, host: '127.0.0.1', quiet: true, installationId });
       return r.url;
     } catch (err) {
       lastErr = err;

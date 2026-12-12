@@ -640,9 +640,21 @@
     });
     return ids;
   }
+  var materialReservations = new Map();
+  function reserveFile(id) {
+    materialReservations.set(id, (materialReservations.get(id) || 0) + 1);
+    return function () {
+      var remaining = materialReservations.get(id) - 1;
+      if (remaining > 0) materialReservations.set(id, remaining);
+      else materialReservations.delete(id);
+    };
+  }
   async function releaseFile(id) {
-    if (fileIds(state.notes).has(id)) return;
-    try { await saveNow(); await DB.del('kv', 'material:' + id); }
+    if (materialReservations.has(id) || fileIds(state.notes).has(id)) return;
+    try {
+      await saveNow();
+      if (!materialReservations.has(id) && !fileIds(state.notes).has(id)) await DB.del('kv', 'material:' + id);
+    }
     catch (_) { UI.toast('请检查本机剩余空间'); }
   }
   async function exportJSON() {
@@ -696,6 +708,7 @@
       tasks.set(task.id, {
         ...Todos.goalFields(task),
         ...(typeof task.sourceNote === 'string' && getNote(task.sourceNote) ? {sourceNote:task.sourceNote} : {}),
+        ...(task.sourceFile && typeof task.sourceFile.id === 'string' && Number.isSafeInteger(task.sourceFile.page) && task.sourceFile.page > 0 ? {sourceFile:task.sourceFile} : {}),
         id: task.id, title: task.title.trim().slice(0, 160),
         ...(task.dueDate !== undefined ? { dueDate: /^\d{4}-\d{2}-\d{2}$/.test(task.dueDate || '') ? task.dueDate : null } : {}),
         dueAt: Number.isFinite(task.dueAt) && task.dueAt > 0 ? task.dueAt : null,
@@ -863,6 +876,7 @@
     deleteBoard: deleteBoard,
 
     exportJSON: exportJSON,
+    reserveFile: reserveFile,
     releaseFile: releaseFile,
     importJSON: importJSON,
     snapshot: snapshot,

@@ -4,7 +4,7 @@ var Appearance = (function () {
   const key = 'appearance:v1', root = document.documentElement;
   const system = matchMedia('(prefers-color-scheme: dark)');
   const themes = {
-    jade: ['青竹', '#11835f', '#09664c', '#76dfb6'],
+    jade: ['经典绿', '#36c66c', '#226843', '#76dfb6'],
     ocean: ['海蓝', '#3366c8', '#2151ac', '#97bdff'],
     violet: ['藤紫', '#7652c2', '#5c36ae', '#c5a8ff'],
     amber: ['秋橙', '#b45821', '#97400b', '#ffb47d'],
@@ -32,6 +32,7 @@ var Appearance = (function () {
     const t = themes[p.accent], dark = p.mode === 'auto' ? system.matches : p.mode === 'dark';
     const style = root.style;
     root.dataset.dark = dark;
+    root.dataset.accent = p.accent;
     root.dataset.size = p.size;
     const hex = dark ? t[3] : t[1];
     const rgb = hex.slice(1).match(/../g).map(x=>parseInt(x,16)).join(',');

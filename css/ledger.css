@@ -6,7 +6,7 @@
   min-width:0;max-width:100%;font:inherit;padding:8px 10px;height:42px
 }
 .ledger-top input{font-weight:600;max-width:58%}
-.bill-list,.bill-analysis,.bill-chart,.bill-totals{padding:18px;background:var(--bg);box-shadow:var(--lift);border-radius:17px}
+.bill-list,.bill-chart,.bill-totals{padding:18px;background:var(--bg);box-shadow:var(--lift);border-radius:17px}
 .ledger h3{font-size:15px;margin:0 0 10px}
 .bill-totals{
   display:grid;grid-template-columns:1fr 1fr;gap:12px;color:#fff;
@@ -23,7 +23,6 @@
 .bill-bar{font-size:14px;padding:4px 0}
 .bill-bar progress{flex:1;height:12px;min-width:0;accent-color:var(--green)}
 .bill-bar span:last-child{min-width:76px;text-align:right}
-.bill-analysis{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
 .bill-row{width:100%;font-size:14px;border-top:1px solid var(--line);padding:13px 0}
 .bill-row:hover{background:var(--bg-2)}
 .bill-row span,.bill-row small{color:var(--text-2);flex:none}
@@ -37,7 +36,7 @@
 @media(max-width:480px){
   .ledger{gap:12px}
   .bill-tools button{font-size:13px}
-  .bill-chart,.bill-list,.bill-analysis{padding:14px}
+  .bill-chart,.bill-list{padding:14px}
   .bill-row{gap:7px}
   .modal-actions button{padding-inline:14px}
 }

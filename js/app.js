@@ -20,10 +20,13 @@
     viewer: null
   };
   window.App = App;
-  App.openSource = openNote;
+  App.openSource = function (id, file) {
+    openNote(id);
+    if (file) Study.openSource(Store.getNote(id), file);
+  };
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.2.0';
+  var BUILD = '1.2.1';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -43,8 +46,9 @@
   function switchTab(tab) {
     App.tab = tab;
     $('main').dataset.tab = tab;
+    $('main').classList.remove('searching');
     if (tab !== 'ai') clearAISelection();
-    ['notes', 'diary', 'todos', 'ai', 'boards', 'ledger', 'settings'].forEach(function (t) {
+    ['notes', 'diary', 'todos', 'ai', 'boards', 'ledger', 'materials', 'memory', 'settings'].forEach(function (t) {
       $('view-' + t).classList.toggle('hidden', t !== tab);
     });
     Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (b) {
@@ -60,6 +64,10 @@
     renderRelationView(false);
     if (tab === 'diary') renderDiary();
     if (tab === 'ledger') Ledger.open();
+    if (tab === 'materials') Study.library();
+    if (tab === 'memory') Memory.show();
+    var activeShortcut = $('topbar-nav').querySelector('.active');
+    if (activeShortcut) activeShortcut.scrollIntoView({block:'nearest',inline:'nearest'});
     if (tab === 'todos') Todos.render();
     if (tab === 'ai') { renderAI(); updateAISend(); }
     if (window.__aiFillSettings && (tab === 'settings')) window.__aiFillSettings();
@@ -71,6 +79,8 @@
     if (App.tab === 'diary') t = '日记';
     else if (App.tab === 'todos') t = '待办';
     else if (App.tab === 'ledger') t = '收支';
+    else if (App.tab === 'materials') t = '资料';
+    else if (App.tab === 'memory') t = 'AI 记忆';
     else if (App.tab === 'ai') t = 'AI 问答';
     else if (App.tab === 'boards') t = '关系图';
     else if (App.tab === 'settings') t = '设置';
@@ -989,7 +999,12 @@
 
   /** 返回按钮 / 安卓返回键：关掉最上面一层 */
   function goBack() {
-    if (Appearance.close() || Materials.close()) return true;
+    if (Guide.close() || Appearance.close() || Materials.close()) return true;
+    if ($('main').classList.contains('searching')) {
+      $('search-input').blur();
+      $('main').classList.remove('searching');
+      return true;
+    }
     if (!$('picker-mask').classList.contains('hidden')) { $('picker-close').click(); return true; }
     if (!$('modal-mask').classList.contains('hidden')) { UI.close(); return true; }
     if (!$('ctx-mask').classList.contains('hidden')) { hideCtxMenu(); return true; }
@@ -2726,7 +2741,7 @@
       h.className = 'ai-hello';
       var ready = AI.hasKey();
       h.innerHTML = '<span class="empty-emblem"><svg class="ico"><use href="#i-spark"/></svg></span>' +
-        '<h2>你好，我是大肥鱼</h2><p>' + (ready ? '想从哪里开始？回答中有用的片段可以直接加入笔记。' : '接入自己的 AI 模型，和我一起梳理知识、准备复习。') + '</p>';
+        '<h2>AI 问答</h2><p>' + (ready ? '想从哪里开始？回答中有用的片段可以直接加入笔记。' : '接入自己的 AI 模型，和我一起梳理知识、准备复习。') + '</p>';
       var prompts = ready ? [['讲懂一个概念', '请用生活中的例子讲解这个概念，最后出一道自测题。概念是 '],
         ['安排复习', '请帮我制定一个可执行的复习计划。我需要复习的内容是 ']] : [['设置 AI 模型']];
       prompts.forEach(function (p) {
@@ -2897,8 +2912,8 @@
 
     var sys = '你是学习助手。回答尽量简洁、分段清楚；数学公式统一用 LaTeX（例如 \\dfrac{dy}{dx}）。' +
       '不要用 Markdown 表格。';
-    var memory = ModelSettings.memory();
-    if (memory.on && memory.text) sys += '\n用户自选的偏好与背景，仅在相关时参考：\n' + memory.text;
+    if ($('chat-use-memory').checked) sys += Memory.instruction(Memory.context());
+    $('chat-use-memory').checked = true;
     var msgs = [{ role: 'system', content: sys }].concat(
       AI.history.filter(function (m) {
         return (m.provider || 'deepseek') === config.provider && !m.content.startsWith('⚠️');
@@ -3419,12 +3434,13 @@
   }
 
   /* ================= 新建笔记（全屏编辑，不再是弹窗） ================= */
-  function openCompose(prefillTag, kind, createdAt) {
+  function openCompose(prefillTag, kind, createdAt, focus) {
     var text = prefillTag ? '#' + prefillTag + ' ' : '';
     var note = Store.createNote({ text: text, kind: kind === 'diary' ? 'diary' : 'note', createdAt: createdAt });
     Store.saveNow();
     App.composeDraft = note.id;
     openNote(note.id);
+    if (focus === false) return;
     // 直接进入第一个文字块的编辑态，键盘弹出来就能打
     setTimeout(function () {
       var cur = Store.getNote(note.id);
@@ -3759,7 +3775,7 @@
   }
 
   document.addEventListener('paste', function (e) {
-    if (Appearance.isOpen()) return;
+    if ((Appearance.isOpen() || Guide.isOpen())) return;
     var clipboard = e.clipboardData;
     var layer = layerStack[layerStack.length - 1];
     if (e.defaultPrevented || !clipboard || !App.noteId || !layer || layer.kind !== 'note' ||
@@ -3802,7 +3818,7 @@
   });
 
   document.addEventListener('drop', async function (e) {
-    if (Appearance.isOpen()) { e.preventDefault(); return; }
+    if (Appearance.isOpen() || Guide.isOpen()) { e.preventDefault(); return; }
     if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
     e.preventDefault();
     var files = Array.prototype.slice.call(e.dataTransfer.files);
@@ -3855,6 +3871,14 @@
       });
     });
 
+    $('settings-memory').onclick = function () { switchTab('memory'); };
+    $('quick-material').onclick = function () {
+      openCompose(null, null, null, false);
+      $('editor-bar').querySelector('[data-ed="file"]').click();
+    };
+    $('notes-summary').onclick = Study.chooseNotes;
+    $('memory-summarize').onclick = Study.chooseNotes;
+    Guide.bind(switchTab, BUILD);
     // AI 问答
     bindAI();
 
@@ -3872,10 +3896,12 @@
     // 搜索
     var main = $('main');
     $('btn-search-m').addEventListener('click', function () {
+      if (App.tab !== 'notes') switchTab('notes');
       main.classList.add('searching');
       $('search-input').focus();
     });
     $('search-input').addEventListener('input', function () {
+      if (App.tab !== 'notes') switchTab('notes');
       App.keyword = this.value.trim();
       renderNotes(); updateTitle();
     });
@@ -3891,7 +3917,7 @@
     $('composer-send').addEventListener('click', function () { openCompose(App.tag); });
     ['album', 'tag', 'file'].forEach(function (action) {
       $('composer-' + (action === 'album' ? 'img' : action)).onclick = function () {
-        openCompose(App.tag);
+        openCompose(App.tag, null, null, action === 'tag');
         $('editor-bar').querySelector('[data-ed="' + action + '"]').click();
       };
     });
@@ -4135,14 +4161,14 @@
 
     // 键盘：桌面 Esc 返回
     document.addEventListener('keydown', function (e) {
-      if (e.key !== 'Escape' || Appearance.isOpen()) return;
+      if (e.key !== 'Escape' || (Appearance.isOpen() || Guide.isOpen())) return;
       if (!App.viewer && App.board && App.board.linkingFrom) App.board.cancelLink();
       else goBack();
     });
 
     // 桌面快捷键：Cmd/Ctrl+K 搜索
     document.addEventListener('keydown', function (e) {
-      if (Appearance.isOpen()) return;
+      if ((Appearance.isOpen() || Guide.isOpen())) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         main.classList.add('searching');
@@ -4156,7 +4182,7 @@
 
     window.addEventListener('popstate', function () {
       // 多级返回：图片 → 画布 → 笔记，一层一层退
-      if (Appearance.close() || Materials.close()) { history.pushState({}, ''); return; }
+      if (Guide.close() || Appearance.close() || Materials.close()) { history.pushState({}, ''); return; }
       if (!popLayer() && App.tab !== 'notes') goBack();
     });
   }
@@ -4165,6 +4191,7 @@
   function renderAll() {
     renderSidebar();
     if (App.tab === 'diary') renderDiary();
+    if (App.tab === 'materials') Study.library();
     renderTags();
     renderNotes();
     renderRelationView(false);
@@ -4214,6 +4241,7 @@
         switchTab('todos');
       });
       try { history.pushState({}, ''); } catch (e) { }
+      Guide.firstVisit();
     } catch (e) {
       if (window.__showBootError) window.__showBootError('渲染失败：' + e.message + '\n' + (e.stack || ''));
       throw e;

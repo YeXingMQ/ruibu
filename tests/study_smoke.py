@@ -34,6 +34,7 @@ def run(browser, width):
     p.on("pageerror", lambda err: errors.append(str(err)))
     p.goto("http://127.0.0.1:8899/index.html")
     p.wait_for_function("window.__aiFillSettings !== undefined")
+    p.click("#guide-skip")
     def nav(tab):
         p.locator('[data-nav="'+tab+'"]').evaluate("el => el.click()")
     nav("settings")
@@ -49,6 +50,7 @@ def run(browser, width):
     p.click("#btn-ai-test")
     p.get_by_text("测试失败", exact=False).first.wait_for()
     assert p.evaluate("AI.config().key") == "sample-key"
+    p.locator("[data-nav-icon=memory]").click()
     p.fill("#memory-text", "Example preference")
     p.check("#memory-on")
     p.click("#memory-save")
@@ -77,11 +79,19 @@ def run(browser, width):
     p.click("#note-study")
     p.click(".study-panel > .learn-primary")
     p.wait_for_selector(".study-response")
-    assert "Example preference" not in json.dumps(requests[-1])
+    assert "Example preference" in json.dumps(requests[-1])
     sent = requests[-1]["payload"]["messages"][1]["content"]
     assert "连续性" in sent, repr(sent[:120])
+    p.get_by_role("button", name="记到 AI 记忆").click()
+    p.fill("textarea[aria-label=需要记住的总结]", "记得核对端点")
+    p.click("#modal-actions .primary")
+    p.click("#note-study")
+    p.uncheck(".study-panel .learn-check input")
+    p.click(".study-panel > .learn-primary")
+    p.wait_for_selector(".study-response")
+    assert "Example preference" not in json.dumps(requests[-1])
     p.click(".study-panel .learn-actions .learn-primary")
-    p.click(".study-panel .learn-actions .learn-secondary")
+    p.get_by_role("button",name="建复习待办").click()
     p.click("#modal-actions .primary")
     p.wait_for_function("Store.state.todos.length === 1")
     p.click(".study-source")
@@ -90,7 +100,9 @@ def run(browser, width):
     p.click("#note-back")
     p.wait_for_selector(".material-caption")
     nav("todos")
-    p.get_by_text("原笔记",exact=True).click()
+    p.get_by_text("原文",exact=True).click()
+    p.wait_for_selector(".mr-pages:has-text(\'连续性\')")
+    p.click(".mr-close")
     p.wait_for_selector(".learn-open")
     assert not p.evaluate("document.documentElement.scrollWidth > innerWidth")
     p.click("#note-back")
@@ -105,6 +117,30 @@ def run(browser, width):
     p.click(".material-caption")
     p.click(".learn-open")
     p.wait_for_selector(".mr-pages:has-text('连续性')")
+    p.click(".mr-close")
+    p.click("#note-back")
+    p.locator('[data-nav-icon=materials]').click()
+    p.wait_for_selector('.library-file:has-text("高数.txt")')
+    p.evaluate("""async () => {
+      const before=Store.state.notes.find(n=>n.blocks.some(b=>b.type==='file'));
+      const second=Store.createNote({text:'例题原文'});
+      await Study.attach(second,[new File(['课程复习：极限、连续性。'],'副本.txt',{type:'text/plain'})]);
+      if (before.blocks.find(b=>b.type==='file').file.id!==second.blocks.find(b=>b.type==='file').file.id)
+        throw Error('Attachment not shared');
+      Store.deleteNote(second.id);
+      const fileId=before.blocks.find(b=>b.type==='file').file.id;
+      if (!await DB.get('kv','material:'+fileId)) throw Error('Shared attachment deleted');
+      Store.createNote({text:'多笔记第二条正文'});
+      Store.createNote({text:'多笔记第一条正文'});
+    }""")
+    p.click('#notes-summary')
+    p.locator('.summary-pick input').nth(0).check()
+    p.locator('.summary-pick input').nth(1).check()
+    p.click('#modal-actions .primary')
+    p.click(".study-panel > .learn-primary")
+    p.wait_for_selector('.study-response')
+    assert '多笔记第一条正文' in requests[-1]['payload']['messages'][1]['content']
+    assert '多笔记第二条正文' in requests[-1]['payload']['messages'][1]['content']
     assert not errors, errors
     print("Passed", width)
     ctx.close()

@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="css/appearance.css">
 <link rel="stylesheet" href="css/graph-theme.css">
 <link rel="stylesheet" href="css/ledger.css">
+<link rel="stylesheet" href="css/navigation.css">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
 <body>
@@ -30,6 +31,9 @@
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="3" y="13.6" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="13.6" width="7.4" height="7.4" rx="1.8"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="12" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="18.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M9.5 4.5H4.5v5M14.5 4.5h5v5M9.5 19.5H4.5v-5M14.5 19.5h5v-5"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 8V5a1 1 0 0 0-1-1H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h14V8H6a2 2 0 0 1-2-2"/><path d="M20 12h-4a2 2 0 0 0 0 4h4"/></symbol>
+    <symbol id="i-memory" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="4"/><path d="M9 2.5V5m6-2.5V5M9 19v2.5m6-2.5v2.5M2.5 9H5m-2.5 6H5m14-6h2.5M19 15h2.5m-13-3h7m-3.5-3.5v7"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z"/><path d="M3 7V5h7l2 2h7v2"/></symbol>
     <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.1-1.6 1.4-2.7-1.2-1.8-.2-3.6 1.8-3.6h2.6c2.2 0 3.2-1.4 3.2-3.5C21 6.8 16.8 3 12 3Z"/><circle cx="7.5" cy="11.6" r=".8"/><circle cx="11" cy="7.8" r=".8"/><circle cx="16" cy="9" r=".8"/></symbol>
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4.5h9.5L19 9v10.5H5z"/><path d="M14.5 4.5V9H19"/><path d="M8.5 12.5h7M8.5 16h4.5"/></symbol>
     <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8.2 7h7.6M7.1 8.9l4 7.3M16.9 8.9l-4 7.3"/></symbol>
@@ -121,14 +125,19 @@
     <header class="topbar">
       <button class="icon-btn menu-btn" id="btn-menu"><svg class="ico"><use href="#i-menu"/></svg></button>
       <div class="topbar-title" id="page-title">全部笔记</div>
-      <div class="topbar-nav" id="topbar-nav">
+      <div class="topbar-nav" id="topbar-nav" role="navigation" aria-label="功能快捷入口">
         <button data-nav-icon="notes" title="全部笔记"><svg class="ico"><use href="#i-note"/></svg></button>
         <button data-nav-icon="boards" title="关系图"><svg class="ico"><use href="#i-graph"/></svg></button>
         <button data-nav-icon="diary" title="日记"><svg class="ico"><use href="#i-calendar"/></svg></button>
         <button data-nav-icon="todos" title="待办" aria-label="待办"><svg class="ico"><use href="#i-todo"/></svg></button>
         <button data-nav-icon="ai" title="AI 问答"><svg class="ico"><use href="#i-spark"/></svg></button>
+        <button data-nav-icon="materials" title="资料"><svg class="ico"><use href="#i-file"/></svg><span>资料</span></button>
+        <button data-nav-icon="memory" title="AI 记忆"><svg class="ico"><use href="#i-memory"/></svg><span>AI 记忆</span></button>
+        <button data-nav-icon="ledger" title="收支"><svg class="ico"><use href="#i-wallet"/></svg><span>收支</span></button>
       </div>
       <div class="topbar-right">
+        <button class="icon-btn topbar-extra" data-appearance title="外观与背景" aria-label="外观与背景"><svg class="ico"><use href="#i-palette"/></svg></button>
+        <button class="icon-btn topbar-extra" id="top-guide" title="使用指南" aria-label="使用指南"><span class="guide-mark">?</span></button>
         <div class="search-box" id="search-box">
           <svg class="ico"><use href="#i-search"/></svg>
           <input type="search" id="search-input" placeholder="搜索笔记" autocomplete="off">
@@ -168,6 +177,7 @@
             <select id="ai-use-provider" aria-label="切换服务商和模型"></select>
             <div id="ai-current-id"></div>
           </div>
+          <label class="ai-memory-switch hidden"><input id="chat-use-memory" type="checkbox" checked>使用记忆</label>
           <button id="ai-open-settings" type="button" aria-label="管理模型" title="管理模型">模型设置</button>
           <button type="button" class="ai-act primary hidden" id="ai-add-selection">选段加到笔记</button>
         </div>
@@ -262,14 +272,44 @@
         <div class="bill-totals"></div>
         <div class="bill-tools">
           <button id="bill-import">导入账单</button>
-          <button id="bill-analyze">AI 月度分析</button>
-          <button id="bill-export">备份收支</button>
+            <button id="bill-export">备份收支</button>
+          <button id="bill-undo" hidden>撤销上次导入</button>
         </div>
         <input hidden id="bill-file" type="file" accept="text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/json,.csv,.xlsx,.json">
         <div class="bill-hint">支持微信和支付宝导出的 CSV、XLSX 文件及收支备份。数据仅存本机，需单独备份。</div>
-        <section class="bill-analysis" hidden></section>
         <section class="bill-chart" hidden></section>
         <section class="bill-list"></section>
+      </div>
+    </section>
+
+    <section class="pane hidden" id="view-materials">
+      <div class="pane-inner feature-pane">
+        <div class="feature-head">
+          <button class="learn-secondary" id="notes-summary">多笔记总结</button>
+          <button class="learn-primary" id="quick-material">导入资料</button>
+        </div>
+        <div id="materials-list"></div>
+      </div>
+    </section>
+
+    <section class="pane hidden" id="view-memory">
+      <div class="pane-inner narrow">
+        <section class="settings-group model-panel">
+          <div class="learn-line"><div class="settings-title">全局 AI 记忆</div><button class="learn-link" id="memory-export">导出记忆</button></div>
+          <p class="learn-sub">开启后，AI 问答和笔记或课件总结共用这份记忆。切换模型也会沿用。你可以在单次请求时关闭使用。</p>
+          <label class="learn-check"><input id="memory-on" type="checkbox">启用全局 AI 记忆</label>
+          <label for="memory-text">个人偏好</label>
+          <textarea id="memory-text" class="set-input" maxlength="2000" rows="4" placeholder="例如，先用例题讲解，再给公式。"></textarea>
+          <label for="memory-goal">阶段目标（可选）</label>
+          <input id="memory-goal" class="set-input" type="text" maxlength="240" placeholder="例如，期末前集中复习积分">
+          <label for="memory-until">阶段目标使用至（含当天）</label>
+          <input id="memory-until" class="set-input" type="date">
+          <button id="memory-save" class="learn-secondary">保存设置</button>
+        </section>
+        <section class="settings-group model-panel">
+          <div class="learn-line"><div class="settings-title">已记住的笔记总结</div><button class="learn-link" id="memory-summarize">多笔记总结</button></div>
+          <div id="memory-notes"></div>
+        </section>
       </div>
     </section>
 
@@ -298,13 +338,8 @@
           <div class="learn-actions"><button class="learn-secondary" id="btn-ai-test">测试连接</button><button class="learn-primary" id="btn-ai-save">保存并使用</button></div>
           <div id="ai-test-status" role="status" class="learn-sub"></div>
         </section>
-        <section class="settings-group model-panel">
-          <div class="learn-line"><div class="settings-title">大肥鱼 · 个人记忆</div><button class="learn-link" id="memory-export">导出记忆</button></div>
-          <label class="learn-check"><input id="memory-on" type="checkbox">允许在 AI 问答中使用</label>
-          <p class="learn-sub">开启后，下方内容会随每次新提问发给当前服务商，包括切换模型后。不会自动读取笔记、日记或待办。清空后保存即可删除。</p>
-          <textarea id="memory-text" class="set-input" maxlength="2000" rows="4" placeholder="例如，解释定理时先讲直觉，再给公式。每次出两道练习题。" aria-label="大肥鱼记忆"></textarea>
-          <button id="memory-save" class="learn-secondary">保存记忆</button>
-        </section>
+        <button class="row-btn" id="settings-memory">AI 记忆</button>
+        <button class="row-btn" id="settings-guide">使用指南</button>
         <div class="settings-group">
           <div class="settings-title">数据</div>
           <button class="row-btn" id="btn-export-json">导出备份（JSON）</button>
@@ -484,6 +519,7 @@
 <script src="js/canvas.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/ai.js"></script>
+<script src="js/memory.js"></script>
 <script src="js/model-settings.js"></script>
 <script src="js/materials.js"></script>
 <script src="js/study.js"></script>
@@ -492,6 +528,7 @@
 <script src="js/appearance.js"></script>
 <script src="js/bill-import.js"></script>
 <script src="js/ledger.js"></script>
+<script src="js/guide.js"></script>
 <script src="js/app.js"></script>
 <script>
 /* 注册 Service Worker：https 或 localhost 下可用，从而支持「安装到桌面」 */

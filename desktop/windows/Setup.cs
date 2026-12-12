@@ -104,6 +104,7 @@ internal static class Setup
                     CreateShortcuts(installDirectory);
                     using (RegistryKey key = Registry.CurrentUser.CreateSubKey(InstallKey))
                         key.SetValue(InstallLocation, installDirectory, RegistryValueKind.String);
+                    File.WriteAllText(Path.Combine(installDirectory, ".ruibu-guide"), Guid.NewGuid().ToString("N"));
                     result = 0;
                     MessageBox.Show(window, "安装完成。现在可以从桌面或开始菜单打开 RUIBU。",
                         "RUIBU", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -99,6 +99,15 @@ public class MainActivity extends Activity {
 
         ViewerBridge(MainActivity activity) { this.activity = activity; }
 
+        @JavascriptInterface public String installationId() {
+            try {
+                return Long.toString(activity.getPackageManager()
+                        .getPackageInfo(activity.getPackageName(), 0).lastUpdateTime);
+            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+                return "";
+            }
+        }
+
         @JavascriptInterface public void setImmersive(boolean immersive) {
             activity.runOnUiThread(() -> activity.setViewerImmersive(immersive));
         }

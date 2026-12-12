@@ -140,10 +140,13 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-function createServer() {
+function createServer(installationId) {
   return http.createServer((req, res) => {
   const u = new URL(req.url, 'http://' + (req.headers.host || 'localhost'));
   const p = u.pathname;
+  if (p === '/api/installation' && req.method === 'GET' && installationId) {
+    return sendJSON(res, 200, { id: installationId });
+  }
 
   if (p === '/api/ping') {
     return sendJSON(res, 200, {
@@ -289,7 +292,7 @@ function start(opts) {
   if (opts.dataFile) DATA_FILE = opts.dataFile;
 
   load();
-  const srv = createServer();
+  const srv = createServer(opts.installationId);
 
   return new Promise((resolve, reject) => {
     srv.once('error', reject);

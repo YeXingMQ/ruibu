@@ -5,7 +5,6 @@
   var provider = $('ai-provider'), key = $('ai-key'), model = $('ai-model'), list = $('ai-list');
   var thinking = $('ai-thinking'), current = $('ai-use-provider');
   var catalog = null, revision = 0, loading = new Set(), refreshTried = new Set();
-  var memoryKey = 'ruibu.memory.v1';
   function read(name, fallback) {
     try { return JSON.parse(localStorage.getItem(name)) || fallback; } catch (_) { return fallback; }
   }
@@ -99,7 +98,6 @@
       refresh(c,false);
     }
   }
-  function memory() { return read(memoryKey,{text:'',on:false}); }
   function renderCurrent() {
     var c = AI.config(), count = 0;
     current.replaceChildren();
@@ -116,16 +114,14 @@
       current.appendChild(group);
     });
     if (!count) current.add(new Option('请先配置 API Key',''));
-    var mem = memory();
     var detail = c.key ? '请求 ID · ' + c.model + (c.thinking?' · 深度思考':'') : '在模型设置中选择服务商';
-    $('ai-current-id').textContent = detail + (mem.on && mem.text ? ' · 已启用个人记忆' : '');
+    $('ai-current-id').textContent = detail;
+    $('chat-use-memory').closest('label').classList.toggle('hidden', !Memory.context());
     if (App.tab === 'ai') autoRefresh(c);
   }
   function fill() {
     provider.value = AI.active();
     load();
-    var mem = memory();
-    $('memory-text').value = mem.text; $('memory-on').checked = mem.on;
     autoRefresh(AI.config());
   }
   function bind(openSettings) {
@@ -181,19 +177,6 @@
       load(); renderCurrent(); autoRefresh(c);
       UI.toast(c.key ? '已使用 ' + c.model : '已清除该服务商的密钥');
     };
-    $('memory-save').onclick = function() {
-      var text = $('memory-text').value.trim();
-      if (put(memoryKey,{text:text,on:!!text && $('memory-on').checked})) {
-        if (!text) $('memory-on').checked = false;
-        UI.toast(text ? '个人记忆已保存' : '已清空个人记忆');
-        renderCurrent();
-      }
-    };
-    $('memory-export').onclick = function() {
-      var memo = memory().text;
-      if (!memo) return UI.toast('还没有保存记忆');
-      Store.download('MEMORY.md',memo,'text/markdown;charset=utf-8');
-    };
     window.__aiFillSettings = fill;
   }
   function resultLabel(c,r) {
@@ -204,5 +187,5 @@
     var total = u.total_tokens || ((u.input_tokens || 0)+(u.output_tokens || 0));
     return out + (total ? ' · '+total+' tokens' : '');
   }
-  window.ModelSettings = {bind:bind, render:renderCurrent, resultLabel:resultLabel, memory:memory};
+  window.ModelSettings = {bind:bind, render:renderCurrent, resultLabel:resultLabel};
 })();
