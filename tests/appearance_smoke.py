@@ -92,6 +92,9 @@ def run(browser, w, h):
     p.locator('#search-input').focus()
     assert p.locator('#search-input').evaluate('el=>getComputedStyle(el).outlineStyle') == 'none'
     p.locator('#search-input').blur()
+    nav('memory')
+    p.locator('#memory-until').focus()
+    assert p.locator('#memory-until').evaluate('el=>getComputedStyle(el).outlineColor') == 'rgb(133, 147, 162)'
     assert p.locator('#topbar-nav').evaluate('el=>el.scrollWidth<=el.clientWidth+1') if w<=820 else True
     if w == 375:
         p.evaluate("sessionStorage.setItem('test.installation','reinstalled')")
