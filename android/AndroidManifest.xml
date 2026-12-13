@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="app.mindnote"
-    android:versionCode="27"
-    android:versionName="1.2.1">
+    android:versionCode="28"
+    android:versionName="1.3.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -26,6 +26,15 @@
             android:authorities="app.mindnote.capture"
             android:exported="false"
             android:grantUriPermissions="true" />
+
+        <service android:name=".PaymentListener"
+            android:label="RUIBU 支付通知辅助记账"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <receiver android:name=".TodoWidget" android:exported="false" android:label="RUIBU 待办">
             <intent-filter>

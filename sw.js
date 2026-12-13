@@ -1,5 +1,5 @@
 /* Service Worker：离线缓存，装到桌面后断网也能打开 */
-var CACHE = 'ruibu-v1.2.1';
+var CACHE = 'ruibu-v1.3.0';
 var ASSETS = [
   './',
   './index.html',
@@ -12,6 +12,10 @@ var ASSETS = [
   './js/appearance.js',
   './css/ledger.css',
   './css/navigation.css',
+  './css/study-chat.css',
+  './js/ocr.js',
+  './js/study-sources.js',
+  './js/study-chat.js',
   './js/memory.js',
   './js/guide.js',
   './js/bill-import.js',

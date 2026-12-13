@@ -20,6 +20,15 @@
 .bill-tools button{flex:1;min-height:42px;background:var(--bg);color:var(--green-2);border-radius:11px;font-size:14px;font-weight:550;padding:0 4px}
 .bill-tools button:disabled{color:var(--text-3)}
 .bill-hint{font-size:13px;color:var(--text-2);margin:0}
+.bill-notices{background:var(--bg);padding:10px 16px 14px;border-radius:16px;box-shadow:var(--lift)}
+.bill-notice-head,.bill-candidate{display:flex;align-items:center;gap:6px;font-size:14px}
+.bill-notice-head strong,.bill-candidate div{margin-right:auto;min-width:0;overflow-wrap:anywhere}
+.bill-notice-btn{flex:none;min-height:40px;padding:0 8px;color:var(--green-2);font-size:14px;font-weight:600}
+.bill-candidate{border-top:1px solid var(--line);padding:8px 0 0;margin-top:8px}
+.bill-candidate small,.bill-candidate strong{display:block}
+.bill-candidate small,.bill-candidate button:nth-child(2){color:var(--text-2)}
+.bill-candidate button:last-child{padding:0 12px;background:var(--green-soft,var(--bg-2));border-radius:10px}
+.bill-duplicate,.bill-candidate .bill-duplicate{color:var(--danger,#bc5328)}
 .bill-bar{font-size:14px;padding:4px 0}
 .bill-bar progress{flex:1;height:12px;min-width:0;accent-color:var(--green)}
 .bill-bar span:last-child{min-width:76px;text-align:right}

@@ -185,6 +185,59 @@
     } finally { await doc.loadingTask.destroy(); }
   }
 
+  async function recognizePage(doc, index, {signal, onProgress} = {}) {
+    const check = () => {
+      if (signal && signal.aborted) throw new DOMException('已取消文字识别', 'AbortError');
+    };
+    check();
+    if (!Number.isInteger(index) || index < 1 || index > doc.numPages) throw Error('PDF 页码无效');
+    const page = await doc.getPage(index);
+    const canvas = document.createElement('canvas');
+    let render;
+    const cancel = () => { if (render) render.cancel(); };
+    try {
+      check();
+      const {width, height} = page.getViewport({scale: 1});
+      // 单独以适合 OCR 的清晰度渲染，不依赖预览区宽度、手机朝向或缩放值。
+      const scale = Math.min(1650/width, 4096/height, Math.sqrt(3600000/(width*height)));
+      const viewport = page.getViewport({scale});
+      canvas.width = Math.ceil(viewport.width);
+      canvas.height = Math.ceil(viewport.height);
+      if (signal) signal.addEventListener('abort', cancel, {once: true});
+      render = page.render({canvasContext: canvas.getContext('2d'), viewport});
+      await render.promise;
+      render = null;
+      check();
+      return await global.OCR.image(canvas, {signal, onProgress});
+    } catch (err) {
+      check();
+      throw err;
+    } finally {
+      if (signal) signal.removeEventListener('abort', cancel);
+      page.cleanup();
+      canvas.width = canvas.height = 0;
+    }
+  }
+
+  async function ocrPages(file, pages, options) {
+    if (options.signal && options.signal.aborted) throw new DOMException('已取消文字识别', 'AbortError');
+    const doc = await loadPDF(file);
+    try {
+      for (const page of pages) {
+        const text = await recognizePage(doc, page, {
+          signal:options.signal,
+          onProgress:progress=>{ if (options.onProgress) options.onProgress(progress,page); }
+        });
+        options.onPage(page,text);
+      }
+    } finally { await doc.loadingTask.destroy(); }
+  }
+  async function ocrPage(file, pageNumber, options) {
+    let result;
+    await ocrPages(file,[pageNumber],{...options,onPage:(_,text)=>{result=text;}});
+    return result;
+  }
+
   function readingPosition(id, page) {
     // 仅保存最近 60 份材料的序号，既不复制文件也不记录文件名。
     try {
@@ -200,22 +253,30 @@
     if (!viewer) return false;
     const old = viewer;
     viewer = null;
+    if (old.scan) old.scan.abort();
     if (old.render) old.render.cancel();
     if (old.pdf) old.pdf.loadingTask.destroy().catch(() => {});
+    if (old.onResize) window.removeEventListener('resize', old.onResize);
+    if (old.node.open && old.node.close) old.node.close();
     old.node.remove();
+    document.body.classList.remove('reading-beside');
     if (old.focus && old.focus.isConnected) old.focus.focus({ preventScroll: true });
     return true;
   }
 
-  async function open(file, pageNumber) {
+  async function open(file, pageNumber, noteId) {
     close();
     const node = document.createElement('dialog');
     node.className = 'material-reader';
     node.setAttribute('aria-labelledby', 'material-reader-title');
     node.innerHTML =
       '<header><div><h2 id="material-reader-title"></h2><span class="mr-type"></span></div>' +
+      '<button type="button" class="mr-ocr" hidden aria-expanded="false">提取文字</button>' +
       '<button type="button" class="mr-close">关闭</button></header>' +
       '<div class="mr-pages" aria-live="polite"></div>' +
+      '<section class="mr-ocr-panel" hidden><div><span role="status"></span>' +
+      '<button class="mr-ocr-copy" hidden>复制</button><button class="mr-ocr-stop">取消</button></div>' +
+      '<pre hidden tabindex="0"></pre></section>' +
       '<footer hidden><div><button class="mr-prev" aria-label="上一页">‹</button>' +
       '<input class="mr-index" type="number" min="1" inputmode="numeric" aria-label="跳转到">' +
       '<span class="mr-total"></span><button class="mr-next" aria-label="下一页">›</button></div>' +
@@ -229,15 +290,89 @@
     body.textContent = '正在本机打开资料…';
     find('.mr-close').onclick = close;
     document.body.appendChild(node);
-    if (node.showModal) node.showModal();
-    else node.setAttribute('open', '');
+    // A docked reader uses a non-modal dialog so the genuine note editor stays editable.
+    const split = document.createElement('button');
+    split.type = 'button';
+    split.className = 'mr-split';
+    find('.mr-close').before(split);
+    let preferSplit = true;
+    function layout() {
+      const available = noteId && App.noteId === noteId && innerWidth >= 900 &&
+        !document.getElementById('sheet-note').classList.contains('hidden');
+      split.hidden = !available;
+      const dock = !!(available && preferSplit);
+      split.textContent = dock ? '单独阅读' : '并排笔记';
+      if (node.open && node.classList.contains('is-docked') === dock) return;
+      if (node.open) node.close();
+      document.body.classList.toggle('reading-beside', dock);
+      node.classList.toggle('is-docked', dock);
+      if (dock && node.show) node.show();
+      else if (node.showModal) node.showModal();
+      else node.setAttribute('open', '');
+    }
+    layout();
     node.oncancel = e => { e.preventDefault(); close(); };
     let sections, count, current = 1, zoom = 1, generation = 0;
+    const scan = find('.mr-ocr'), panel = find('.mr-ocr-panel'), result = find('.mr-ocr-panel pre');
+    const status = find('.mr-ocr-panel [role=status]'), copy = find('.mr-ocr-copy'), stop = find('.mr-ocr-stop');
+    function dismissScan() {
+      if (view.scan) view.scan.abort();
+      view.scan = null;
+      panel.hidden = true;
+      result.textContent = '';
+      scan.setAttribute('aria-expanded','false');
+    }
+    stop.onclick = dismissScan;
+    scan.onclick = async () => {
+      if (!panel.hidden) return dismissScan();
+      const ctrl = view.scan = new AbortController();
+      const title = '第 ' + current + ' 页';
+      panel.hidden = false;
+      scan.setAttribute('aria-expanded','true');
+      copy.hidden = result.hidden = true;
+      stop.textContent = '取消';
+      status.textContent = title + ' · 正在本机提取…';
+      try {
+        const text = await recognizePage(view.pdf, current, {
+          signal: ctrl.signal,
+          onProgress: value => { status.textContent = title + ' · 本机识别 ' + Math.round(value * 100) + '%'; }
+        });
+        if (view.scan !== ctrl) return;
+        result.textContent = text;
+        copy.hidden = result.hidden = !text;
+        result.scrollTop = 0;
+        status.textContent = text ? title + ' · OCR 结果请核对' : '未识别出文字，请核对原页';
+      } catch (_) {
+        if (view.scan === ctrl) status.textContent = '本页识别失败，请重试或检查原件';
+      } finally {
+        if (view.scan === ctrl) stop.textContent = '收起';
+      }
+    };
+    copy.onclick = async () => {
+      const ctrl = view.scan;
+      try {
+        await navigator.clipboard.writeText(result.textContent);
+        if (view.scan === ctrl) status.textContent = '文字已复制';
+      } catch (_) {
+        if (view.scan !== ctrl) return;
+        const selection = window.getSelection();
+        selection.selectAllChildren(result);
+        status.textContent = '已选中，请手动复制';
+      }
+    };
+    split.onclick = () => { preferSplit = !preferSplit; layout(); if (count) show(current); };
+    view.onResize = () => {
+      layout();
+      if (view.pdf && count) show(current);
+    };
+    window.addEventListener('resize', view.onResize);
 
     async function show(index) {
       const turn = ++generation;
       if (view.render) view.render.cancel();
-      current = Math.min(count, Math.max(1, Math.trunc(index) || 1));
+      const next = Math.min(count, Math.max(1, Math.trunc(index) || 1));
+      if (next !== current) dismissScan();
+      current = next;
       readingPosition(file.id, current);
       pageInput.value = current;
       find('.mr-prev').disabled = current === 1;
@@ -290,6 +425,7 @@
         const doc = await loadPDF(file);
         if (viewer !== view) { await doc.loadingTask.destroy(); return; }
         view.pdf = doc;
+        scan.hidden = false;
         count = doc.numPages;
       } else {
         sections = await extract(file);
@@ -317,5 +453,5 @@
     }
   }
 
-  global.Materials = { read, extract, open, close, accept };
+  global.Materials = { read, extract, open, close, accept, ocrPage, ocrPages };
 })(window);

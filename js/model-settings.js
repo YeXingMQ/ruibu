@@ -187,5 +187,15 @@
     var total = u.total_tokens || ((u.input_tokens || 0)+(u.output_tokens || 0));
     return out + (total ? ' · '+total+' tokens' : '');
   }
-  window.ModelSettings = {bind:bind, render:renderCurrent, resultLabel:resultLabel};
+  function supportsImages(c) {
+    var info = cache(c.provider);
+    var row = info && info.models.find(function (m) { return m.id === c.model; });
+    if (row && typeof row.vision === 'boolean') return row.vision;
+    if (c.provider === 'deepseek') {
+      if (/^deepseek-(?:v4-)?flash(?:-vision-exp)?$/.test(c.model)) return true;
+      if (/^deepseek-(?:v4-pro|reasoner|chat)$/.test(c.model)) return false;
+    }
+    return null;
+  }
+  window.ModelSettings = {bind:bind, render:renderCurrent, resultLabel:resultLabel, supportsImages:supportsImages};
 })();

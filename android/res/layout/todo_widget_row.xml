@@ -5,9 +5,24 @@
     <TextView android:id="@+id/widget_check" android:layout_width="35dp"
         android:layout_height="match_parent" android:gravity="center"
         android:text="☐" android:textSize="22sp" android:textColor="#307655" />
-    <TextView android:id="@+id/widget_task" android:layout_width="0dp"
-        android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical"
-        android:maxLines="1" android:ellipsize="end" android:textSize="14sp" android:textColor="#202824" />
+    <LinearLayout android:layout_width="0dp" android:layout_height="match_parent"
+        android:layout_weight="1" android:orientation="vertical" android:gravity="center_vertical">
+        <TextView android:id="@+id/widget_task" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" android:textSize="14sp" android:textColor="#202824" />
+        <TextView android:id="@+id/widget_progress" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:includeFontPadding="false"
+            android:maxLines="1" android:ellipsize="end" android:textSize="11sp"
+            android:textColor="#59675F" android:visibility="gone" />
+    </LinearLayout>
     <TextView android:id="@+id/widget_date" android:layout_width="wrap_content"
         android:layout_height="wrap_content" android:paddingStart="6dp" android:textSize="11sp" android:textColor="#59675F" />
+    <TextView android:id="@+id/widget_minus" android:layout_width="36dp"
+        android:layout_height="match_parent" android:gravity="center"
+        android:text="−1" android:textSize="14sp" android:textStyle="bold"
+        android:textColor="#406257" android:visibility="gone" />
+    <TextView android:id="@+id/widget_plus" android:layout_width="36dp"
+        android:layout_height="match_parent" android:gravity="center"
+        android:text="+1" android:textSize="14sp" android:textStyle="bold"
+        android:textColor="#196448" android:visibility="gone" />
 </LinearLayout>

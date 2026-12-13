@@ -60,6 +60,22 @@ html[data-dark="true"] .material-reader::backdrop{background:#0009;}
   caret-color:var(--green-2);
 }
 .material-reader .mr-index:user-invalid{border-color:var(--danger);}
+.material-reader .mr-ocr,.material-reader .mr-ocr-panel button {
+  font-size:14px;font-weight:500;background:var(--bg-2);padding-inline:10px;
+}
+.material-reader .mr-ocr{margin-left:auto;}
+.material-reader .mr-ocr[aria-expanded="true"]{background:var(--green-soft);}
+.material-reader .mr-ocr-panel:not([hidden]){
+  flex:none;display:flex;flex-direction:column;max-height:38%;padding:6px 12px 8px;
+  border-bottom:1px solid var(--line-2);
+}
+.material-reader .mr-ocr-panel>div{display:flex;align-items:center;gap:6px;}
+.material-reader .mr-ocr-panel span{flex:1;color:var(--text-2);font-size:13px;}
+.material-reader .mr-ocr-panel .mr-ocr-copy{background:var(--green-soft);}
+.material-reader .mr-ocr-panel pre{
+  margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:15px;line-height:1.7;
+  overflow:auto;overscroll-behavior:contain;color:var(--text);user-select:text;-webkit-user-select:text;
+}
 .material-reader .mr-index::-webkit-inner-spin-button{appearance:none;}
 @media(max-width:820px),(max-height:480px){
   .material-reader[open]{width:100%;height:100%;border:0;border-radius:0;}

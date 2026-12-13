@@ -428,15 +428,24 @@
         var persist = false;
         if (Object.keys(completions).length) lastPayload = undefined;
         for (var task of Store.state.todos) {
-          var at = completions[task.id];
-          if (!at || at < task.updatedAt) continue;
-          if (!task.doneAt) markDone(task, true, at);
-          if (task.doneAt === at) persist = true;
+          var queue = completions[task.id];
+          if (!queue) continue;
+          // 旧组件只记录完成时间，新组件按日保存最终进度。写入成功后再确认。
+          var events = Array.isArray(queue) ? queue : [[queue, -1]];
+          for (var event of events) {
+            var at = event[0], value = event[1];
+            if (!Number.isSafeInteger(at) || at < task.updatedAt || !Number.isInteger(value)) continue;
+            if (!task.doneAt) {
+              if (value === -1) markDone(task, true, at);
+              else if (task.target && value >= 0 && value < task.target) changeProgress(task, value, at);
+            }
+            if (task.updatedAt === at) persist = true;
+          }
         }
         if (persist) await Store.saveNow();
         var items = activeTasks().map(function (task) {
-          var prefix = task.target ? task.progress + '/' + task.target + task.unit + ' · ' : '';
-          return { id: task.id, title: prefix + task.title, date: taskDate(task) };
+          return { id: task.id, title: task.title, date: taskDate(task), updatedAt: task.updatedAt,
+            target: task.target, progress: task.progress, unit: task.unit };
         });
         if (!bridge.publishWidget(JSON.stringify(items), JSON.stringify(completions))) {
           throw new Error('Widget synchronization failed');

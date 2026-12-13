@@ -50,7 +50,7 @@ def run(browser, width):
     p.click("#btn-ai-test")
     p.get_by_text("测试失败", exact=False).first.wait_for()
     assert p.evaluate("AI.config().key") == "sample-key"
-    p.locator("[data-nav-icon=memory]").click()
+    nav("memory")
     p.fill("#memory-text", "Example preference")
     p.check("#memory-on")
     p.click("#memory-save")
@@ -75,9 +75,20 @@ def run(browser, width):
     p.click(".material-caption")
     p.click(".learn-open")
     p.wait_for_selector(".mr-pages:has-text('连续性')")
+    if width > 900:
+        p.wait_for_selector(".material-reader.is-docked")
+        assert p.evaluate("""() => {
+            const reader=document.querySelector('.material-reader').getBoundingClientRect();
+            const note=document.getElementById('sheet-note').getBoundingClientRect();
+            return Math.abs(reader.right-note.left)<1 && note.width>=440 && reader.width>=440;
+        }""")
+        p.click(".mr-split")
+        p.wait_for_selector(".material-reader:not(.is-docked)")
+        p.click(".mr-split")
+        p.wait_for_selector(".material-reader.is-docked")
     p.click(".mr-close")
     p.click("#note-study")
-    p.click(".study-panel > .learn-primary")
+    p.click(".sc-send")
     p.wait_for_selector(".study-response")
     assert "Example preference" in json.dumps(requests[-1])
     sent = requests[-1]["payload"]["messages"][1]["content"]
@@ -85,15 +96,18 @@ def run(browser, width):
     p.get_by_role("button", name="记到 AI 记忆").click()
     p.fill("textarea[aria-label=需要记住的总结]", "记得核对端点")
     p.click("#modal-actions .primary")
+    p.click(".sc-back")
+    p.wait_for_selector(".study-chat", state="detached")
     p.click("#note-study")
-    p.uncheck(".study-panel .learn-check input")
-    p.click(".study-panel > .learn-primary")
+    p.uncheck(".sc-use-memory input")
+    p.click(".sc-send")
     p.wait_for_selector(".study-response")
     assert "Example preference" not in json.dumps(requests[-1])
-    p.click(".study-panel .learn-actions .learn-primary")
+    p.get_by_role("button",name="加入笔记",exact=True).click()
     p.get_by_role("button",name="建复习待办").click()
     p.click("#modal-actions .primary")
     p.wait_for_function("Store.state.todos.length === 1")
+    p.click(".sc-back")
     p.click(".study-source")
     p.wait_for_selector(".mr-pages:has-text('连续性')")
     p.click(".mr-close")
@@ -119,7 +133,7 @@ def run(browser, width):
     p.wait_for_selector(".mr-pages:has-text('连续性')")
     p.click(".mr-close")
     p.click("#note-back")
-    p.locator('[data-nav-icon=materials]').click()
+    nav("materials")
     p.wait_for_selector('.library-file:has-text("高数.txt")')
     p.evaluate("""async () => {
       const before=Store.state.notes.find(n=>n.blocks.some(b=>b.type==='file'));
@@ -137,7 +151,7 @@ def run(browser, width):
     p.locator('.summary-pick input').nth(0).check()
     p.locator('.summary-pick input').nth(1).check()
     p.click('#modal-actions .primary')
-    p.click(".study-panel > .learn-primary")
+    p.click(".sc-send")
     p.wait_for_selector('.study-response')
     assert '多笔记第一条正文' in requests[-1]['payload']['messages'][1]['content']
     assert '多笔记第二条正文' in requests[-1]['payload']['messages'][1]['content']

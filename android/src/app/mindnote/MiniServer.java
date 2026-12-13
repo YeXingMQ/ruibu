@@ -268,6 +268,7 @@ public class MiniServer {
 
     private void relayAI(String endpoint, boolean anthropic, String payload, String key, OutputStream out) {
         HttpURLConnection conn = null;
+        boolean streaming = false;
         byte[] resp = null;
         int code = 502;
         try {
@@ -294,8 +295,26 @@ public class MiniServer {
             }
             code = conn.getResponseCode();
             InputStream is = (code >= 400) ? conn.getErrorStream() : conn.getInputStream();
+            String type = conn.getContentType();
+            if (code == 200 && type != null && type.startsWith("text/event-stream") && is != null) {
+                streaming = true;
+                // This loopback server serves one request per connection. EOF terminates the stream.
+                out.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream; charset=utf-8\r\n"
+                        + "Cache-Control: no-store\r\nConnection: close\r\n\r\n")
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                byte[] chunk = new byte[8192];
+                try (InputStream source = is) {
+                    int n;
+                    while ((n = source.read(chunk)) != -1) {
+                        out.write(chunk, 0, n);
+                        out.flush();
+                    }
+                }
+                return;
+            }
             resp = readAll(is);
         } catch (Exception e) {
+            if (streaming) return;
             resp = "{\"error\":{\"message\":\"无法连接所选 AI 服务\"}}".getBytes(java.nio.charset.StandardCharsets.UTF_8);
             code = 502;
         } finally {

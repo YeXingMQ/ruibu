@@ -1,12 +1,15 @@
 /* RUIBU common surfaces and reading styles */
 :root {
-  --bg-2:#f4f6f8; --line:#e9edf0; --line-2:#e0e6eb;
-  --text:#202733; --text-2:#586574; --text-3:#6c7989;
-  --accent-rgb:17,131,95; --reading:16px;
+  --accent-rgb:54,198,108; --reading:16px;
   --frost:rgba(255,255,255,.95); --surface-2:var(--bg-2);
-  --tag-bg:var(--green-soft); --tag-text:var(--green-2);
   --lift:0 2px 4px #23304304,0 7px 20px #23304304;
   --wall-opacity:.45; --wall-blur:0px;
+}
+/* Keep the original light palette in style.css for the classic theme. */
+html:where([data-accent]:not([data-accent=jade])),html[data-dark=true] {
+  --bg-2:#f4f6f8; --line:#e9edf0; --line-2:#e0e6eb;
+  --text:#202733; --text-2:#586574; --text-3:#6c7989;
+  --tag-bg:var(--green-soft); --tag-text:var(--green-2);
 }
 html[data-dark=true] {
   color-scheme:dark;
@@ -21,7 +24,6 @@ input[type=checkbox],input[type=range]{accent-color:var(--green)}
 .brand{align-items:center;gap:10px;font-size:20px;letter-spacing:.3px}
 .brand svg{color:var(--green);width:32px;height:32px}
 .side-head{padding-bottom:18px}
-.side-head [data-appearance]{margin-left:auto}
 .side-stats{text-align:center;padding:2px 0 14px}
 .stat+.stat{border-left:1px solid var(--line)}
 .stat b{font-size:20px;font-weight:650;margin-bottom:1px}
@@ -74,6 +76,27 @@ input[type=checkbox],input[type=range]{accent-color:var(--green)}
   font-size:.88em;color:var(--tag-text);background:var(--tag-bg);border:0;border-radius:6px;padding:2px 6px
 }
 .note-kind{color:var(--green-2);background:var(--green-soft)}
+/* RUIBU 1.0–1.1: blue inline tags, mint filters and white navigation icons. */
+html[data-accent=jade][data-dark=false] {
+  --frost:rgba(255,255,255,.92);
+}
+html[data-accent=jade][data-dark=false] #main {background:var(--bg)}
+html[data-accent=jade][data-dark=false] .nav-item.active {
+  background:linear-gradient(135deg,#42d47c,var(--green-2));
+  color:white;box-shadow:0 4px 12px rgba(var(--accent-rgb),.28)
+}
+html[data-accent=jade][data-dark=false] .nav-item.active :is(.nav-ico,.nav-arrow) {color:inherit}
+html[data-accent=jade][data-dark=false] .hm-cell:not(.l4){background:#edeff2}
+html[data-accent=jade][data-dark=false] .hm-cell.l1{background:#d9f5e4}
+html[data-accent=jade][data-dark=false] .hm-cell.l2{background:#a8e9c3}
+html[data-accent=jade][data-dark=false] .hm-cell.l3{background:#63d998}
+html[data-accent=jade][data-dark=false] .tag-chip{background:#f5f6f8;border-color:transparent}
+html[data-accent=jade][data-dark=false] .tag-chip.active{color:var(--green-2);background:var(--green-soft)}
+html[data-accent=jade][data-dark=false] .note-body .inline-tag{border:1px solid rgba(59,130,246,.14)}
+html[data-accent=jade][data-dark=false] .note-kind{background:#eef7ff;color:#2563eb}
+html[data-accent=jade][data-dark=false] .mc-plus{color:var(--text-2);background:transparent;border:1.5px solid var(--line-2);border-radius:50%}
+html[data-accent=jade][data-dark=false] .mc-ph{background:#f5f6f8;padding-left:16px}
+html[data-accent=jade][data-dark=false] :is(.send-btn,.primary-btn,.diary-day.active,.ai-send,.learn-primary):hover{background:var(--green-2);filter:none}
 .note-list>.empty-state,.ai-hello{margin:clamp(22px,11vh,108px) auto 20px;padding:24px 12px;text-align:center;max-width:460px;background:transparent;border:0}
 .empty-emblem,.look-icon{display:inline-grid;place-items:center;background:var(--green-soft);color:var(--green-2);border-radius:22px;width:64px;height:64px}
 .empty-emblem .ico,.empty-state .empty-emblem .ico{width:30px;height:30px;opacity:1;color:inherit;margin:0}

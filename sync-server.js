@@ -268,6 +268,15 @@ function handleAI(req, res) {
         redirect: 'error',
         signal: AbortSignal.timeout(list ? 20000 : 120000)
       });
+      if (r.ok && r.body && (r.headers.get('content-type') || '').startsWith('text/event-stream')) {
+        res.writeHead(200, {'Content-Type':'text/event-stream; charset=utf-8','Cache-Control':'no-store'});
+        const {Readable} = require('node:stream');
+        const source = Readable.fromWeb(r.body);
+        res.on('close', () => source.destroy());
+        source.on('error', () => res.destroy());
+        source.pipe(res);
+        return;
+      }
       const text = await r.text();
       res.writeHead(r.status, {
         'Content-Type': 'application/json; charset=utf-8',

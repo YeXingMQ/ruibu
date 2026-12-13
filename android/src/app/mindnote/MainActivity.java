@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new RuibuWebClient(PORT, () -> setViewerImmersive(false)));
         if (ownServer) {
             web.addJavascriptInterface(new ReminderBridge(this), "RuibuReminders");
+            web.addJavascriptInterface(new PaymentBridge(this), "RuibuPayments");
             web.addJavascriptInterface(new ViewerBridge(this), "RuibuViewer");
             exports = new ExportBridge(this);
             web.addJavascriptInterface(exports, "RuibuExport");
@@ -147,6 +148,15 @@ public class MainActivity extends Activity {
         super.onResume();
         foreground = new WeakReference<>(this);
         reminderStateChanged();
+        refreshPayments();
+    }
+
+    static void refreshPayments() {
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            MainActivity activity = foreground.get();
+            if (activity != null && activity.web != null && !activity.isFinishing())
+                activity.web.evaluateJavascript("window.dispatchEvent(new Event('ruibu-payments-changed'))", null);
+        });
     }
 
     @Override protected void onPause() {

@@ -8,7 +8,7 @@ public final class ReminderBridge {
     ReminderBridge(MainActivity activity) { this.activity = activity; }
 
     @JavascriptInterface public boolean replace(String payload) {
-        return ReminderReceiver.replace(activity.getApplicationContext(), payload);
+        return TodoWidget.replaceReminders(activity.getApplicationContext(), payload);
     }
 
     @JavascriptInterface public String widgetCompletions() {

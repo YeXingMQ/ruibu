@@ -50,7 +50,15 @@
     },
     set: function (store, key, val) {
       return tx(store, 'readwrite').then(function (s) {
-        return reqToPromise(s.put(val, key));
+        // 写请求成功后事务仍可能回滚。等到提交完成，才能确认原生待办和收支队列。
+        return new Promise(function (resolve, reject) {
+          var txn = s.transaction;
+          var req = s.put(val, key);
+          txn.oncomplete = function () { resolve(req.result); };
+          txn.onabort = function () {
+            reject(txn.error || new DOMException('写入已回滚', 'AbortError'));
+          };
+        });
       });
     },
     del: function (store, key) {

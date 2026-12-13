@@ -4,7 +4,7 @@ var Appearance = (function () {
   const key = 'appearance:v1', root = document.documentElement;
   const system = matchMedia('(prefers-color-scheme: dark)');
   const themes = {
-    jade: ['经典绿', '#36c66c', '#226843', '#76dfb6'],
+    jade: ['经典绿', '#36c66c', '#2bb35f', '#76dfb6'],
     ocean: ['海蓝', '#3366c8', '#2151ac', '#97bdff'],
     violet: ['藤紫', '#7652c2', '#5c36ae', '#c5a8ff'],
     amber: ['秋橙', '#b45821', '#97400b', '#ffb47d'],
@@ -39,7 +39,8 @@ var Appearance = (function () {
     style.setProperty('--accent-rgb', rgb);
     style.setProperty('--green', t[1]);
     style.setProperty('--green-2', dark ? t[3] : t[2]);
-    style.setProperty('--green-soft', 'rgba(' + rgb + ',' + (dark ? '.16' : '.10') + ')');
+    if (!dark && p.accent === 'jade') style.removeProperty('--green-soft');
+    else style.setProperty('--green-soft', 'rgba(' + rgb + ',' + (dark ? '.16' : '.10') + ')');
     style.setProperty('--reading', ({small:14, normal:16, large:18, xlarge:21})[p.size] + 'px');
     if (photoBlob !== p.photo) {
       if (photoURL) URL.revokeObjectURL(photoURL);

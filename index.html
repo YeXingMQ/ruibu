@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="css/graph-theme.css">
 <link rel="stylesheet" href="css/ledger.css">
 <link rel="stylesheet" href="css/navigation.css">
+<link rel="stylesheet" href="css/study-chat.css">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 </head>
 <body>
@@ -38,6 +39,7 @@
     <symbol id="i-note" viewBox="0 0 24 24"><path d="M5 4.5h9.5L19 9v10.5H5z"/><path d="M14.5 4.5V9H19"/><path d="M8.5 12.5h7M8.5 16h4.5"/></symbol>
     <symbol id="i-graph" viewBox="0 0 24 24"><circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="7" r="2.2"/><circle cx="12" cy="18" r="2.2"/><path d="M8.2 7h7.6M7.1 8.9l4 7.3M16.9 8.9l-4 7.3"/></symbol>
     <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M17.6 7H20M4 12h2.4M11 12h9M4 17h9M17.6 17H20"/><circle cx="15" cy="7" r="2"/><circle cx="8.8" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></symbol>
+    <symbol id="i-guide" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.6 2.5c-1 .6-1.6 1.1-1.6 2.1M12 16.7v.1"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5.5v13M5.5 12h13"/></symbol>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
@@ -62,8 +64,7 @@
   <aside id="sidebar">
     <div class="side-head">
       <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="currentColor"/><path d="m8 9 16 3-10 12Z" fill="none" stroke="white" stroke-width="1.6"/><g fill="white"><circle cx="8" cy="9" r="3.3"/><circle cx="24" cy="12" r="2.6"/><circle cx="14" cy="24" r="3.1"/></g></svg>RUIBU</div>
-      <button class="icon-btn" data-appearance title="外观与背景" aria-label="外观与背景"><svg class="ico"><use href="#i-palette"/></svg></button>
-      <button class="icon-btn side-close" id="side-close"><svg class="ico"><use href="#i-close"/></svg></button>
+      <button class="icon-btn side-close" id="side-close" aria-label="关闭侧栏"><svg class="ico"><use href="#i-close"/></svg></button>
     </div>
 
     <div class="side-stats">
@@ -103,6 +104,22 @@
         <span class="nav-ico"><svg class="ico" viewBox="0 0 24 24"><path d="M19 8V5a1 1 0 0 0-1-1H6a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h14V8H6a2 2 0 0 1-2-2"/><path d="M20 12h-4a2 2 0 0 0 0 4h4"/></svg></span>
         <span class="nav-label">收支</span>
       </button>
+      <button class="nav-item" data-nav="materials">
+        <span class="nav-ico"><svg class="ico"><use href="#i-file"/></svg></span>
+        <span class="nav-label">资料</span>
+      </button>
+      <button class="nav-item" data-nav="memory">
+        <span class="nav-ico"><svg class="ico"><use href="#i-memory"/></svg></span>
+        <span class="nav-label">AI 记忆</span>
+      </button>
+      <button class="nav-item" data-appearance>
+        <span class="nav-ico"><svg class="ico"><use href="#i-palette"/></svg></span>
+        <span class="nav-label">外观与背景</span>
+      </button>
+      <button class="nav-item" id="side-guide">
+        <span class="nav-ico"><svg class="ico"><use href="#i-guide"/></svg></span>
+        <span class="nav-label">使用指南</span>
+      </button>
       <button class="nav-item" data-nav="settings">
         <span class="nav-ico"><svg class="ico"><use href="#i-settings"/></svg></span>
         <span class="nav-label">设置</span>
@@ -123,26 +140,22 @@
   <!-- ================= 主区域 ================= -->
   <main id="main">
     <header class="topbar">
-      <button class="icon-btn menu-btn" id="btn-menu"><svg class="ico"><use href="#i-menu"/></svg></button>
+      <button class="icon-btn menu-btn" id="btn-menu" aria-label="打开侧栏" aria-controls="sidebar" aria-expanded="false"><svg class="ico"><use href="#i-menu"/></svg></button>
       <div class="topbar-title" id="page-title">全部笔记</div>
       <div class="topbar-nav" id="topbar-nav" role="navigation" aria-label="功能快捷入口">
-        <button data-nav-icon="notes" title="全部笔记"><svg class="ico"><use href="#i-note"/></svg></button>
-        <button data-nav-icon="boards" title="关系图"><svg class="ico"><use href="#i-graph"/></svg></button>
-        <button data-nav-icon="diary" title="日记"><svg class="ico"><use href="#i-calendar"/></svg></button>
+        <button data-nav-icon="notes" title="全部笔记" aria-label="全部笔记"><svg class="ico"><use href="#i-note"/></svg></button>
+        <button data-nav-icon="boards" title="关系图" aria-label="关系图"><svg class="ico"><use href="#i-graph"/></svg></button>
+        <button data-nav-icon="diary" title="日记" aria-label="日记"><svg class="ico"><use href="#i-calendar"/></svg></button>
         <button data-nav-icon="todos" title="待办" aria-label="待办"><svg class="ico"><use href="#i-todo"/></svg></button>
-        <button data-nav-icon="ai" title="AI 问答"><svg class="ico"><use href="#i-spark"/></svg></button>
-        <button data-nav-icon="materials" title="资料"><svg class="ico"><use href="#i-file"/></svg><span>资料</span></button>
-        <button data-nav-icon="memory" title="AI 记忆"><svg class="ico"><use href="#i-memory"/></svg><span>AI 记忆</span></button>
-        <button data-nav-icon="ledger" title="收支"><svg class="ico"><use href="#i-wallet"/></svg><span>收支</span></button>
+        <button data-nav-icon="ai" title="AI 问答" aria-label="AI 问答"><svg class="ico"><use href="#i-spark"/></svg></button>
+        <button data-nav-icon="ledger" title="收支" aria-label="收支"><svg class="ico"><use href="#i-wallet"/></svg></button>
       </div>
       <div class="topbar-right">
-        <button class="icon-btn topbar-extra" data-appearance title="外观与背景" aria-label="外观与背景"><svg class="ico"><use href="#i-palette"/></svg></button>
-        <button class="icon-btn topbar-extra" id="top-guide" title="使用指南" aria-label="使用指南"><span class="guide-mark">?</span></button>
         <div class="search-box" id="search-box">
           <svg class="ico"><use href="#i-search"/></svg>
           <input type="search" id="search-input" placeholder="搜索笔记" autocomplete="off">
         </div>
-        <button class="icon-btn only-mobile" id="btn-search-m"><svg class="ico"><use href="#i-search"/></svg></button>
+        <button class="icon-btn only-mobile" id="btn-search-m" aria-label="搜索笔记"><svg class="ico"><use href="#i-search"/></svg></button>
       </div>
     </header>
 
@@ -396,6 +409,7 @@
             <button class="ic-btn" data-ic="text">文字</button>
             <button class="ic-btn" data-ic="image">图片</button>
             <button class="ic-btn" data-ic="fit">居中</button>
+            <button class="ic-btn" data-ic="clear" aria-label="清空画布">清空</button>
             <button type="button" class="ic-btn" data-ic="toggle" aria-controls="ic-host" aria-expanded="true">收起</button>
             <button class="ic-btn primary" data-ic="full">全屏</button>
           </div>
@@ -521,7 +535,10 @@
 <script src="js/ai.js"></script>
 <script src="js/memory.js"></script>
 <script src="js/model-settings.js"></script>
+<script src="js/ocr.js"></script>
 <script src="js/materials.js"></script>
+<script src="js/study-sources.js"></script>
+<script src="js/study-chat.js"></script>
 <script src="js/study.js"></script>
 <script src="js/todos.js"></script>
 <script src="js/note-graph.js"></script>

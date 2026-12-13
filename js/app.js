@@ -20,13 +20,22 @@
     viewer: null
   };
   window.App = App;
+  App.studyLayer = function (close) { pushLayer('study', close); };
+  App.back = goBack;
+  App.pendingNoteImages = function (id) { return imageImportCommits.has('note:' + id); };
+  App.reviewCanvas = function (note) {
+    if (note.id !== App.noteId) openNote(note.id);
+    setNoteCanvasCollapsed(note.id, false);
+    renderInlineCanvas(note);
+    $('note-canvas-inline').scrollIntoView({block:'start'});
+  };
   App.openSource = function (id, file) {
     openNote(id);
     if (file) Study.openSource(Store.getNote(id), file);
   };
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.2.1';
+  var BUILD = '1.3.0';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -56,6 +65,8 @@
     });
     Array.prototype.forEach.call(document.querySelectorAll('[data-nav-icon]'), function (b) {
       b.classList.toggle('active', b.dataset.navIcon === tab);
+      if (b.dataset.navIcon === tab) b.setAttribute('aria-current', 'page');
+      else b.removeAttribute('aria-current');
     });
 
     updateTitle();
@@ -91,10 +102,12 @@
 
   function openSidebar() {
     $('sidebar').classList.add('open');
+    $('btn-menu').setAttribute('aria-expanded', 'true');
     $('side-overlay').classList.remove('hidden');
   }
   function closeSidebar() {
     $('sidebar').classList.remove('open');
+    $('btn-menu').setAttribute('aria-expanded', 'false');
     $('side-overlay').classList.add('hidden');
   }
 
@@ -1052,6 +1065,7 @@
   }
 
   function closeNote(silent) {
+    if (document.body.classList.contains('reading-beside')) Materials.close();
     if (imageSplitNoteId) setImageSplitMode(null);
     cancelImageDrag();
     if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
@@ -1883,11 +1897,52 @@
     var r = button.getBoundingClientRect();
     var viewport = window.visualViewport;
     var bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-    var above = r.bottom + 100 > bottom;
+    var above = r.bottom + 150 > bottom;
     openCtxMenu(r.left, above ? r.top - 4 : r.bottom + 4, [
       { label: '复制图片', icon: 'i-copy', onClick: function () { copyNoteImage(frame.dataset.iid); } },
+      { label: '提取文字', icon: 'i-note', onClick: function () { readNoteImage(frame.dataset.iid); } },
       { label: '删除图片', icon: 'i-trash', danger: true, onClick: function () { deleteNoteImage(note, frame); } }
     ], above);
+  }
+
+  function readNoteImage(id) {
+    var src = Store.getImage(id);
+    if (!src) { UI.toast('找不到这张图片'); return; }
+    var ctrl = new AbortController(), body = document.createElement('div');
+    var status = document.createElement('div'), result = document.createElement('textarea');
+    status.setAttribute('role', 'status');
+    status.textContent = '等待本机识别…';
+    result.setAttribute('aria-label', '识别结果，可校对');
+    result.hidden = true;
+    body.append(status, result);
+    UI.modal({title:'提取图片文字', bodyNode:body, actions:[
+      {label:'关闭'},
+      {label:'复制文字', cls:'primary', onClick:function () {
+        (async function () {
+          try {
+            await navigator.clipboard.writeText(result.value);
+            if (body.isConnected) { UI.close(); UI.toast('文字已复制'); }
+          } catch (_) {
+            if (!body.isConnected) return;
+            result.focus();
+            result.select();
+            status.textContent = '已选中，请手动复制';
+          }
+        })();
+        return false;
+      }}
+    ]}).then(function () { ctrl.abort(); });
+    var copy = $('modal-actions').querySelector('.primary');
+    copy.hidden = true;
+    OCR.image(src, {signal:ctrl.signal, onProgress:function (value) {
+      status.textContent = '正在本机识别 · ' + Math.round(value * 100) + '%';
+    }}).then(function (text) {
+      result.value = text;
+      result.hidden = copy.hidden = !text;
+      status.textContent = text ? '可校对后复制。手写字、公式和表格请对照原图。' : '未识别出文字，请尝试更清晰的图片';
+    }).catch(function (err) {
+      if (!ctrl.signal.aborted) status.textContent = err.message || '文字识别失败';
+    });
   }
 
   async function copyNoteImage(id) {
@@ -2402,6 +2457,7 @@
   }
 
   function showNoteCanvas(note) {
+    if (document.body.classList.contains('reading-beside')) Materials.close();
     if (note.kind === 'diary') return;
     if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
     ensureNoteCanvas(note);
@@ -2910,8 +2966,8 @@
     updateAISend();
     var typing = appendTyping(config);
 
-    var sys = '你是学习助手。回答尽量简洁、分段清楚；数学公式统一用 LaTeX（例如 \\dfrac{dy}{dx}）。' +
-      '不要用 Markdown 表格。';
+    var sys = '你是 RUIBU 中的学习助手。按用户的目标和语言回答，先直接回应问题，再按难度给出必要依据、例子或完整推导。' +
+      '看清图中文字与条件，区分事实、推断和建议。缺少关键信息时明确指出，不捏造来源。数学公式用 LaTeX。';
     if ($('chat-use-memory').checked) sys += Memory.instruction(Memory.context());
     $('chat-use-memory').checked = true;
     var msgs = [{ role: 'system', content: sys }].concat(
@@ -2930,7 +2986,19 @@
       })
     );
 
-    var r = await AI.chat(msgs, config);
+    var partial = null;
+    var r = await AI.chat(msgs, config, undefined, function(text) {
+      if (!typing.isConnected) return;
+      var log = $('ai-log');
+      var follow = log.scrollHeight-log.scrollTop-log.clientHeight < 80;
+      if (!partial) {
+        partial = typing.querySelector('.ai-typing');
+        partial.className = 'ai-text';
+        partial.style.whiteSpace = 'pre-wrap';
+      }
+      partial.textContent = text;
+      if (follow) log.scrollTop = log.scrollHeight;
+    });
     AI.busy = false;
     if (typing && typing.parentNode) typing.parentNode.removeChild(typing);
 
@@ -3818,6 +3886,7 @@
   });
 
   document.addEventListener('drop', async function (e) {
+    if (document.querySelector('.study-chat')) { e.preventDefault(); return; }
     if (Appearance.isOpen() || Guide.isOpen()) { e.preventDefault(); return; }
     if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files.length) return;
     e.preventDefault();
@@ -3852,6 +3921,10 @@
     updateAIHint();
     // 侧栏导航
     Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function (b) {
+      if (!b.dataset.nav) {
+        b.addEventListener('click', closeSidebar);
+        return;
+      }
       b.addEventListener('click', function () {
         if (layerStack.length) closeAllLayers();   // 笔记/画布开着时先退出来
         if (b.dataset.nav === 'notes' && App.tag) {
@@ -3878,7 +3951,10 @@
     };
     $('notes-summary').onclick = Study.chooseNotes;
     $('memory-summarize').onclick = Study.chooseNotes;
-    Guide.bind(switchTab, BUILD);
+    Guide.bind(function (tab) {
+      if (layerStack.length) closeAllLayers();
+      switchTab(tab);
+    }, BUILD);
     // AI 问答
     bindAI();
 
@@ -3946,6 +4022,7 @@
     });
 
     function enterNoteCanvas() {
+      if (document.body.classList.contains('reading-beside')) Materials.close();
       var note = Store.getNote(App.noteId);
       if (!note) return;
       if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
@@ -3968,6 +4045,7 @@
         return;
       }
       if (act === 'full') { enterNoteCanvas(); return; }
+      if (act === 'clear') { clearBoard(App.inlineBoard, Store.getNote(App.noteId)); return; }
       if (!App.inlineBoard) return;
       if (act === 'text') {
         var n = App.inlineBoard.addTextNode('');
@@ -3992,6 +4070,24 @@
       else if (btn.dataset.icact === 'del') App.inlineBoard.removeNode(id);
     });
 
+    async function clearBoard(board, note) {
+      if (!board) return;
+      if (!await UI.confirm('清空画布？','将删除这张画布上的所有卡片、图片和连线。笔记正文和正文图片会保留。','清空')) return;
+      if (board !== App.inlineBoard && board !== App.board) return;
+      if (note && Store.getNote(note.id) !== note) return;
+      const empty = {nodes:[],edges:[],view:{x:0,y:0,scale:1}};
+      board.cancelLink();
+      board.selectedId = null;
+      board.setData(empty);
+      $('ic-toolbar').classList.add('hidden');
+      $('node-toolbar').classList.add('hidden');
+      // Treat the current photos as already imported so reopening won't undo a clear.
+      if (note) storeNoteCanvas(note, {...empty, copiedImageIds:[...new Set(note.imageIds)]}, true);
+      else saveCanvas(empty,true);
+      board.fitView();
+      await Store.saveNow();
+      UI.toast('画布已清空，笔记正文已保留');
+    }
     // 画布
     $('canvas-back').addEventListener('click', function () {
       if (App.board && App.board.linkingFrom) { App.board.cancelLink(); return; }
@@ -4032,15 +4128,7 @@
       });
       actions.push({
         label: '清空画布', cls: 'danger', onClick: function () {
-          UI.confirm('清空画布？', '画布上的卡片和连线都会被移除（笔记本身不受影响）。', '清空').then(function (ok) {
-            if (!ok) return;
-            App.board.nodes = [];
-            App.board.edges = [];
-            App.board.selectedId = null;
-            App.board.render();
-            saveCanvas(App.board.getData());
-            UI.toast('已清空');
-          });
+          clearBoard(App.board, isBoard ? null : Store.getNote(App.ctx.noteId));
           return false;
         }
       });
@@ -4168,7 +4256,7 @@
 
     // 桌面快捷键：Cmd/Ctrl+K 搜索
     document.addEventListener('keydown', function (e) {
-      if ((Appearance.isOpen() || Guide.isOpen())) return;
+      if (Appearance.isOpen() || Guide.isOpen() || document.querySelector('.study-chat')) return;
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         main.classList.add('searching');

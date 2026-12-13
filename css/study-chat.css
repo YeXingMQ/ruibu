@@ -1,0 +1,93 @@
+/* Desktop reader, adjacent to the actual note editor. */
+.material-reader .mr-split{font-size:13px;white-space:nowrap}
+.material-reader header>div{flex:1}
+.material-reader.is-docked[open]{inset:0 auto 0 0;height:100%;width:50%;border:0;border-right:1px solid var(--line-2);border-radius:0;box-shadow:none;margin:0;z-index:81}
+.reading-beside #sheet-note{left:50%;box-shadow:none;border:0}
+@media(max-width:480px){
+  .ic-head{padding:8px 6px}
+  .ic-tools{justify-content:space-between;width:100%;gap:2px;flex-wrap:nowrap}
+  .ic-tools .ic-btn{flex:auto;min-height:32px;padding:4px 3px}
+  .ic-tools .ic-btn[data-ic="clear"]{color:var(--danger)}
+  .is-collapsed .ic-tools{width:auto}
+}
+/* Chat occupies its own page. The only persistent elements are header + composer. */
+.study-chat{z-index:92;isolation:isolate;min-width:0;color:var(--text);background:var(--bg)}
+.study-chat [hidden]{display:none!important}
+.sc-header,.sc-tools,.sc-prompts,.sc-actions,.sc-range,.sc-ocr{display:flex;align-items:center;gap:10px}
+.sc-header{border-bottom:1px solid var(--line-2);flex:none;padding:calc(8px + var(--safe-t)) max(12px,calc(50% - 404px)) 8px}
+.sc-header>div{flex:1;min-width:0}
+.sc-header strong{font-size:16px;line-height:1.45}
+.sc-header small{display:block;color:var(--text-2);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-reset{font-size:13px;color:var(--text-2);border-radius:12px;border:1px solid var(--line-2);padding:7px 12px}
+.sc-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.sc-thread,.sc-compose{width:min(760px,calc(100% - 32px));margin-inline:auto;min-width:0}
+.sc-thread{padding:18px 0}
+.sc-sources{font-size:13px;color:var(--text-2);line-height:1.65;overflow-wrap:anywhere}
+.sc-sources summary{cursor:pointer;width:fit-content;background:var(--bg-2);padding:7px 13px;border-radius:12px}
+.sc-sources[open] summary{margin-bottom:8px}
+.sc-preview,.sc-memory{max-height:24vh;overflow:auto;background:var(--bg-2);padding:12px 16px;border-radius:12px;white-space:pre-wrap;font:inherit}
+.sc-preview p{color:var(--text);margin:2px 0 12px}
+.sc-preview img{width:64px;height:56px;object-fit:contain;vertical-align:middle;margin:4px 10px;border-radius:6px}
+.sc-ocr,.sc-range{padding:8px 0}
+.sc-range input{width:62px;padding:5px;background:var(--bg);border:1px solid var(--line-2);border-radius:8px;color:var(--text)}
+.sc-intro{text-align:center;padding:clamp(26px,13vh,135px) 0 18px}
+.sc-intro>span{display:inline-grid;place-items:center;height:54px;width:54px;border-radius:19px;background:var(--green-soft);color:var(--green-2)}
+.sc-intro .ico{width:30px;height:30px}
+.sc-intro h2{font-size:clamp(21px,3vw,28px);letter-spacing:.01em;margin:16px 0 6px}
+.sc-intro p{font-size:14px;color:var(--text-2)}
+.sc-prompts{margin-top:23px;gap:8px;justify-content:center;flex-wrap:wrap}
+.sc-prompts button{padding:10px 14px;border:1px solid var(--line-2);border-radius:20px;color:var(--text);font-size:14px}
+.sc-prompts button:hover,.sc-actions button:hover,.sc-reset:hover{background:var(--bg-2)}
+.sc-question{margin:20px 0 18px auto;width:fit-content;max-width:86%;border-radius:19px 19px 4px 19px;padding:12px 17px;background:var(--green-soft);color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;line-height:1.7}
+.sc-answer{padding-block:6px 14px;scroll-margin-top:14px}
+.sc-model,.sc-map-caption{color:var(--text-2);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+.study-chat .study-response{white-space:normal;line-height:1.85;font-size:var(--reading);color:var(--text);user-select:text;-webkit-user-select:text}
+.study-response>div{margin-top:12px}
+.sc-partial{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.85;font-size:var(--reading);margin-top:12px}
+.sc-partial::after{content:"";display:inline-block;background:var(--green);height:.9em;width:2px;margin-left:4px}
+.sc-policy{overflow-wrap:anywhere}
+.sc-actions{margin:13px 0 0 -7px;gap:2px;flex-wrap:wrap}
+.sc-actions button{min-height:36px;font-size:13px;color:var(--text-2);border-radius:9px;padding:7px}
+.sc-actions button:first-child{color:var(--green-2);font-weight:600}
+.sc-map{border:1px solid var(--line-2);padding:16px;border-radius:16px;margin:12px 0;overflow-wrap:anywhere}
+.sc-map strong,.sc-branch b,.sc-branch span{display:block;line-height:1.7}
+.sc-map strong{margin:12px 0}
+.sc-branch{margin:10px 6px;padding-left:16px;border-left:2px solid var(--green);font-size:14px}
+.sc-branch span{color:var(--text-2)}
+.sc-map p{margin:16px 0 8px}
+.study-chat footer{flex:none;padding:8px 0 calc(8px + var(--safe-b));background:var(--bg)}
+.sc-status:not(:empty){font-size:13px;line-height:1.5;color:var(--text-2);padding:2px 5px 9px;max-height:15vh;overflow:auto;overflow-wrap:anywhere}
+.sc-box{border:1px solid var(--line-2);border-radius:22px;padding:13px 13px 10px;box-shadow:0 3px 22px #172b4510}
+.sc-box:focus-within{border-color:#94a3b8}
+.study-chat .sc-box textarea{display:block;min-height:52px;width:100%;resize:none;border:0;background:none;box-shadow:none;outline:none;color:var(--text);font:inherit;font-size:16px;line-height:1.55;padding:0 4px;margin-bottom:6px}
+.sc-tools{font-size:13px;gap:12px}
+.sc-tools select{flex:0 1 auto;min-width:0;max-width:58%;padding:7px;border:0;border-radius:9px;font-size:13px;text-overflow:ellipsis;background:var(--bg-2);color:var(--text)}
+.sc-tools label{display:flex;align-items:center;gap:4px;color:var(--text-2);white-space:nowrap}
+.sc-tools input,.sc-ocr input{width:15px;height:15px;accent-color:var(--green)}
+.study-chat .sc-send{flex:none;display:grid;place-items:center;margin-left:auto;background:var(--green);color:white;width:38px;height:38px;border-radius:50%;transform:rotate(-90deg)}
+.sc-send:disabled{opacity:.42}
+.sc-send.stopping .ico{display:none}
+.sc-send.stopping:after{content:"";background:currentColor;border-radius:2px;width:13px;height:13px}
+.sc-policy{color:var(--text-2);font-size:11px;text-align:center;line-height:1.5;margin-top:8px}
+@media(max-width:560px){
+ .sc-thread,.sc-compose{width:calc(100% - 24px)}
+ .sc-thread{padding-top:12px}
+ .sc-intro{padding-top:10vh}
+ .sc-prompts{gap:5px}
+ .sc-prompts button{font-size:13px;padding:9px 11px}
+ .sc-tools{gap:7px;font-size:12px}
+ .sc-tools select{font-size:12px;padding:6px 3px}
+ .sc-box{padding:11px 9px 8px;border-radius:19px}
+ .sc-question{padding:10px 13px}
+ .sc-policy{margin-top:6px}
+}
+@media(max-height:500px){
+ .sc-header small{display:none}
+ .sc-header{padding-block:var(--safe-t) 0}
+ .sc-intro{padding:4px 0}
+ .sc-intro>span,.sc-intro p{display:none}
+ .sc-prompts,.sc-intro h2{margin-top:6px}
+ .study-chat footer{padding-top:2px}
+ .study-chat .sc-box textarea{min-height:25px;max-height:16vh}
+ .sc-policy{margin-top:2px}
+}

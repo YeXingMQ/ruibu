@@ -39,7 +39,7 @@
     var profile = json(LS_PROFILES, {})[id];
     if (!profile && id === 'deepseek') {
       var model = read('ruibu.ai.model', '');
-      profile = { key: read('ruibu.ai.key', ''), model: model, thinking: model === 'deepseek-reasoner' };
+      profile = { key: read('ruibu.ai.key', ''), model: model, thinking: !model || model === 'deepseek-reasoner' };
     }
     return {
       provider: id, key: (profile && profile.key) || '',
@@ -82,7 +82,50 @@
     return { model: model, system: system.join('\n'), messages: content, max_tokens: 4096 };
   }
 
-  async function requestAI(settings, payload) {
+  // Both API dialects stream UTF-8 server-sent events. Display only public text
+  // deltas. Do not treat an interrupted response as a finished answer.
+  async function readEvents(response, provider, onText) {
+    const reader = response.body.getReader(), decoder = new TextDecoder();
+    let pending = '', text = '', model = '', stop, done = false, usage;
+    function event(line) {
+      if (!line.startsWith('data:')) return;
+      const data = line.slice(5).trim();
+      if (!data) return;
+      if (data === '[DONE]') { done = true; return; }
+      const item = JSON.parse(data);
+      if (item.error) throw Error('stream error');
+      const head = item.message || item;
+      if (head.model) model = head.model;
+      if (head.usage) usage = {...usage,...head.usage};
+      const choice = item.choices && item.choices[0];
+      let delta;
+      if (provider === 'anthropic') {
+        if (item.type === 'message_stop') done = true;
+        if (item.type === 'message_delta') stop = item.delta.stop_reason;
+        if (item.type === 'content_block_delta' && item.delta.type === 'text_delta') delta = item.delta.text;
+      } else if (choice) {
+        if (choice.finish_reason) stop = choice.finish_reason;
+        delta = choice.delta && choice.delta.content;
+      }
+      if (typeof delta === 'string' && delta) { text += delta; onText(text); }
+    }
+    try {
+      while (!done) {
+        const part = await reader.read();
+        pending += decoder.decode(part.value,{stream:!part.done});
+        const lines = pending.split('\n');
+        pending = lines.pop();
+        for (const line of lines) event(line);
+        if (part.done) { event(pending); break; }
+      }
+    } finally { reader.cancel().catch(()=>{}); }
+    if (!done && !stop) throw Error('incomplete stream');
+    return provider === 'anthropic'
+      ? {model,usage,stop_reason:stop,content:[{type:'text',text}]}
+      : {model,usage,choices:[{finish_reason:stop,message:{content:text}}]};
+  }
+
+  async function requestAI(settings, payload, signal, onText) {
     var provider = settings.provider;
     if (!Object.hasOwn(providers, provider)) return { ok: false, error: '未知 AI 服务' };
     var key = (settings.key || '').trim();
@@ -95,8 +138,12 @@
       var response = await fetch('api/ai', {
         method: 'POST', redirect: 'error', cache: 'no-store',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request)
+        body: JSON.stringify(request), signal: signal
       });
+      if (response.ok && onText && response.body && (response.headers.get('content-type') || '').startsWith('text/event-stream')) {
+        try { return {ok:true,result:await readEvents(response,provider,onText)}; }
+        catch (_) { return {ok:false,error:'回答传输中断，未保存为完整回答。请检查网络后重试。'}; }
+      }
       var result = await response.json().catch(function () { return null; });
       if (response.status < 200 || response.status >= 300 || !result || result.error) {
         var errors = {
@@ -153,14 +200,15 @@
     return { ok: true, models: models };
   }
 
-  async function chat(messages, settings) {
+  async function chat(messages, settings, signal, onText) {
     settings = settings || config();
     var provider = settings.provider;
     var model = (settings.model || '').trim();
     if (!model) return { ok: false, error: '请先选择或填写模型 ID' };
     var payload = provider === 'anthropic' ? claudePayload(model, messages) : { model: model, messages: messages, stream: false };
     if (provider === 'deepseek') payload.thinking = { type: settings.thinking ? 'enabled' : 'disabled' };
-    var res = await requestAI(settings, payload);
+    if (onText && window.ReadableStream && window.TextDecoder) payload.stream = true;
+    var res = await requestAI(settings, payload, signal, onText);
     if (!res.ok) return res;
     var result = res.result;
     var first = result.choices && result.choices[0];
@@ -171,7 +219,8 @@
     var returned = typeof result.model === 'string' ? result.model.trim() : '';
     return {
       ok: true, text: answer.trim(), model: returned || model,
-      requestedModel: model, returnedModel: returned, usage: result.usage
+      requestedModel: model, returnedModel: returned, usage: result.usage,
+      truncated: result.stop_reason === 'max_tokens' || !!(first && first.finish_reason === 'length')
     };
   }
 
