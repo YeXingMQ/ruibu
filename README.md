@@ -1,6 +1,6 @@
 # RUIBU · 把课件、问题和下一次复习放在一起
 
-**[下载 Android APK](https://github.com/YeXingMQ/ruibu/releases/download/v1.3.0/01-RUIBU-1.3.0.apk) · [下载 Windows 64 位安装包](https://github.com/YeXingMQ/ruibu/releases/latest/download/02-RUIBU-Windows-Setup.exe)** · [v1.3.0 更新说明与校验值](https://github.com/YeXingMQ/ruibu/releases/tag/v1.3.0)
+**[下载 Android APK](https://github.com/YeXingMQ/ruibu/releases/download/v1.3.1/01-RUIBU-1.3.1.apk) · [下载 Windows 64 位安装包](https://github.com/YeXingMQ/ruibu/releases/latest/download/02-RUIBU-Windows-Setup.exe)** · [v1.3.1 更新说明与校验值](https://github.com/YeXingMQ/ruibu/releases/tag/v1.3.1)
 
 上课截了一张图，回宿舍才发现自己卡在推导的第三步。把截图和讲义放进一条笔记，选那几页让 AI 讲解，摘下关键的一句话，再把例题连到画布上的定义。下周做题时，点待办里的「原笔记」就能回到当时的材料。
 
@@ -46,7 +46,7 @@
 
 | 平台 | 安装与升级 |
 | --- | --- |
-| Android 7.0 及以上 | 打开 `01-RUIBU-1.3.0.apk`。可覆盖安装此前相同签名的版本，建议保持系统 WebView 更新。 |
+| Android 7.0 及以上 | 打开 `01-RUIBU-1.3.1.apk`。可覆盖安装此前相同签名的版本，建议保持系统 WebView 更新。 |
 | Windows 64 位 | 双击 `02-RUIBU-Windows-Setup.exe`。首次安装可选择磁盘和目录，安装后自动创建桌面和开始菜单快捷方式。升级时先退出 RUIBU，运行新版安装包，使用原目录点「覆盖升级」。 |
 
 安装或重新安装后首次启动，会出现可跳过的功能引导。之后可随时从侧栏或设置打开「使用指南」，通过目录跳到十个主题中的任意一个。
