@@ -1489,10 +1489,26 @@ body.img-drag-mode .img-cell{transition:transform 140ms ease-out;}
 }
 .image-menu-button .ico{width:17px;height:17px;}
 .image-menu-button:hover,.image-menu-button:focus-visible{background:#111827;}
-.ed-insert,.ed-canvas{gap:4px;padding:0 6px;font-size:12px;white-space:nowrap;}
+.ed-highlight,.ed-insert,.ed-canvas{gap:4px;padding:0 6px;font-size:12px;white-space:nowrap;}
 @media (max-width:360px){
   .editor-bar .ed-btn{min-width:36px;}
 }
+/* 荧光笔不改变行高和图片尺寸 */
+.blk-text{-webkit-user-select:text;user-select:text;}
+.blk-text mark.note-highlight{
+  color:inherit;background:linear-gradient(transparent 23.5%,#ffe77a 23.5%,#ffe77a 76.5%,transparent 76.5%);
+  -webkit-box-decoration-break:clone;box-decoration-break:clone;
+}
+html[data-dark=true] .blk-text mark.note-highlight{
+  background-image:linear-gradient(transparent 23.5%,#836716 23.5%,#836716 76.5%,transparent 76.5%);
+}
+#note-blocks .image-highlight::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+  box-shadow:inset 0 0 0 3px #ffda39,inset 0 0 0 4px rgba(94,65,0,.24);
+}
+.ed-highlight[aria-pressed="true"]{background:#fff0af;color:#624600;}
+#note-blocks.is-image-highlighting [data-split-target]{cursor:pointer;outline-color:#daa817;}
+#note-blocks.is-image-highlighting [data-split-target] img{cursor:pointer;}
 .ed-insert[aria-pressed="true"]{color:var(--green-2);background:var(--green-soft);}
 .note-blocks [data-split-target]{
   cursor:pointer;outline:1px dashed var(--green-2);outline-offset:-2px;

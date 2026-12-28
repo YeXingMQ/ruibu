@@ -97,46 +97,72 @@
     var last = 0, m;
     while ((m = re.exec(text)) !== null) {
       if (m.index > last) tokens = tokens.concat(splitBareMath(text.slice(last, m.index)));
-      tokens.push({ t: 'math', v: (m[1] !== undefined ? m[1] : m[2]), display: m[1] !== undefined });
+      tokens.push({ t: 'math', v: (m[1] !== undefined ? m[1] : m[2]), display: m[1] !== undefined, raw: m[0] });
       last = m.index + m[0].length;
     }
     if (last < text.length) tokens = tokens.concat(splitBareMath(text.slice(last)));
     return tokens;
   }
 
-  function inlineText(str) {
-    var html = esc(str);
-    html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-    html = html.replace(/#([^\s#，。,.!?、:：;；()（）\[\]【】<>]+)/g,
-      '<span class="inline-tag">#$1</span>');
-    return html;
-  }
-
-  function inlinePart(str) {
-    return inlineText(str);
+  // 先解析整行，再把显示文字映射回原文。高亮边界可以在粗体、列表或公式内部。
+  function inlineText(str, offset, part) {
+    var re = /\*\*([^*]+)\*\*|#[^\s#，。,.!?、:：;；()（）\[\]【】<>]+/g;
+    var last = 0, html = '', m;
+    while ((m = re.exec(str))) {
+      html += part(str.slice(last, m.index), offset + last);
+      if (m[1]) {
+        html += '<strong>' + inlineText(m[1], offset + m.index + 2, part) + '</strong>';
+      } else {
+        html += '<span class="inline-tag">' + part(m[0], offset + m.index) + '</span>';
+      }
+      last = re.lastIndex;
+    }
+    return html + part(str.slice(last), offset + last);
   }
 
   /** 渲染一段文字（可含换行）为 HTML */
-  function inline(text) {
+  function inline(text, part) {
     if (!text) return '';
-    // 先按行处理列表前缀，再逐行做数学/粗体/标签，避免「2.」和后面的公式被拆开
-    var lines = String(text).split('\n');
-    var html = lines.map(function (line) {
+    part = part || function (raw, offset, math) { return math || esc(raw); };
+    var pos = 0;
+    return String(text).split('\n').map(function (line) {
       var m = /^(\s*)([-*•]|\d+[.)])\s+(.*)$/.exec(line);
-      var mark = '', body = line;
-      if (m) {
-        mark = m[2];
-        body = m[3];
-      }
+      var body = m ? m[3] : line;
+      var mark = m ? part(m[2], pos + m[1].length) : '';
+      var offset = pos + line.length - body.length;
+      pos += line.length + 1;
       var inner = '';
       tokenize(body).forEach(function (tk) {
-        if (tk.t === 'math') inner += renderMath(tk.v, tk.display);
-        else inner += inlinePart(tk.v);
+        var raw = tk.raw || tk.v;
+        if (tk.t === 'math') inner += part(raw, offset, renderMath(tk.v, tk.display));
+        else inner += inlineText(raw, offset, part);
+        offset += raw.length;
       });
       if (!mark) return inner;
-      return '<span class="md-li"><span class="md-li-mark">' + esc(mark) + '</span>' + inner + '</span>';
+      return '<span class="md-li"><span class="md-li-mark">' + mark + '</span>' + inner + '</span>';
+    }).join('<br>');
+  }
+
+  function richText(items, first, end) {
+    var text = items.slice(first, end).map(function (it) { return it.v; }).join('');
+    var index = first, base = 0;
+    return inline(text, function (raw, offset, math) {
+      var stop = offset + raw.length, html = '';
+      while (offset < stop) {
+        while (index + 1 < end && base + items[index].v.length <= offset) {
+          base += items[index++].v.length;
+        }
+        var item = items[index];
+        var next = math ? stop : Math.min(stop, base + item.v.length);
+        var tag = item.highlight ? 'mark' : 'span';
+        html += '<' + tag + (item.highlight ? ' class="note-highlight"' : '') +
+          ' data-drop-item="' + index + '" data-offset="' + (offset - base) + '"' +
+          (math ? ' data-math-length="' + raw.length + '"' : '') + '>' +
+          (math || esc(text.slice(offset, next))) + '</' + tag + '>';
+        offset = next;
+      }
+      return html;
     });
-    return html.join('<br>');
   }
 
   /** 纯文本预览：去掉标记，用于卡片摘要 */
@@ -168,23 +194,25 @@
   function rich(items) {
     if (!items || !items.length) return '';
     var html = '';
-    items.forEach(function (it, i) {
-      if (!it) return;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      if (!it) continue;
       if (it.t === 'text') {
-        if (it.v) html += '<span data-drop-item="' + i + '">' + inline(it.v) + '</span>';
-        return;
+        var first = i;
+        while (items[i + 1] && items[i + 1].t === 'text') i++;
+        html += richText(items, first, i + 1);
+        continue;
       }
       if (it.t === 'tag') {
         html += '<span class="inline-tag" data-drop-item="' + i + '" data-tag="' + esc(it.v) + '">#' + esc(it.v) + '</span>';
-        return;
+        continue;
       }
       if (it.t === 'img') {
         var src = (global.Store && global.Store.getThumbnail) ? global.Store.getThumbnail(it.imageId) : '';
-        html += '<span class="inline-img" data-drop-item="' + i + '" data-iid="' + esc(it.imageId) + '">' +
+        html += '<span class="inline-img' + (it.highlight ? ' image-highlight' : '') + '" data-drop-item="' + i + '" data-iid="' + esc(it.imageId) + '">' +
           '<img src="' + esc(src) + '" draggable="false" alt=""></span>';
-        return;
       }
-    });
+    }
     return html;
   }
 

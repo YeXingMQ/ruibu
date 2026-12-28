@@ -233,6 +233,7 @@
        {id, type:'text', items:[{t:'text',v} | {t:'img',imageId,w} | {t:'tag',v}]},
        {id, type:'image', imageId}        // 旧版整块图片，仍然兼容
      ]
+     文字项、行内图和整块图片均可带 highlight:true，不改变正文或图片文件。
      文字块里的图片是「行内图」，可以夹在文字中间；tag 是行内标签板块。
      text / imageIds / tags 都是推导出来的，供搜索、卡片预览、画布使用。 */
   function blockPlainText(b) {
@@ -264,7 +265,7 @@
       if (it.t === 'text') {
         if (!it.v) return;
         var last = merged[merged.length - 1];
-        if (last && last.t === 'text') { last.v += it.v; return; }
+        if (last && last.t === 'text' && !!last.highlight === !!it.highlight) { last.v += it.v; return; }
       }
       merged.push(it);
     });

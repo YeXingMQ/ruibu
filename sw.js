@@ -1,5 +1,5 @@
 /* Service Worker：离线缓存，装到桌面后断网也能打开 */
-var CACHE = 'ruibu-v1.3.0';
+var CACHE = 'ruibu-v1.3.0-highlight-center';
 var ASSETS = [
   './',
   './index.html',

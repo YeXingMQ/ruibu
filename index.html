@@ -29,6 +29,7 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.3"/><path d="m15.3 15.3 4.4 4.4"/></symbol>
+    <symbol id="i-highlight" viewBox="0 0 24 24"><path d="m9 12 9-9 4 4-9 9zM9 12l-3 1-3 4h6l2-3"/><path d="M3 21h15" stroke="#f4c327" stroke-width="3"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="3" y="13.6" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="13.6" width="7.4" height="7.4" rx="1.8"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="12" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="18.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/></symbol>
     <symbol id="i-fit" viewBox="0 0 24 24"><path d="M9.5 4.5H4.5v5M14.5 4.5h5v5M9.5 19.5H4.5v-5M14.5 19.5h5v-5"/></symbol>
@@ -428,6 +429,7 @@
   <!-- 笔记编辑工具条 -->
   <div class="editor-bar" id="editor-bar">
     <button class="ed-btn" data-ed="tag" title="标签"><svg class="ico"><use href="#i-hash"/></svg></button>
+    <button type="button" class="ed-btn ed-highlight" data-ed="highlight" title="高亮文字或图片" aria-label="高亮文字或图片" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-highlight"/></svg><span>高亮</span></button>
     <button class="ed-btn" data-ed="album" title="从相册选图"><svg class="ico"><use href="#i-image"/></svg></button>
     <button class="ed-btn" data-ed="camera" title="拍照"><svg class="ico"><use href="#i-camera"/></svg></button>
     <button class="ed-btn" data-ed="file" title="导入文件" aria-label="导入文件"><svg class="ico" viewBox="0 0 24 24"><path d="M20 12 11 21a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7L8 18.4a2 2 0 0 1-2.8-2.8L15 5.8"/></svg></button>

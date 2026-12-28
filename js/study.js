@@ -46,8 +46,8 @@
         if (cursor >= len) before.push(item);
         else if (cursor <= 0 || item.t !== 'text') after.push(item);
         else {
-          before.push({t:'text',v:item.v.slice(0,cursor)});
-          after.push({t:'text',v:item.v.slice(cursor)});
+          before.push({...item,v:item.v.slice(0,cursor)});
+          after.push({...item,v:item.v.slice(cursor)});
         }
         cursor -= len;
       });
