@@ -1495,11 +1495,11 @@ body.img-drag-mode .img-cell{transition:transform 140ms ease-out;}
 }
 /* 荧光笔不改变行高和图片尺寸 */
 .blk-text{-webkit-user-select:text;user-select:text;}
-.blk-text mark.note-highlight{
+mark.note-highlight{
   color:inherit;background:linear-gradient(transparent 23.5%,#ffe77a 23.5%,#ffe77a 76.5%,transparent 76.5%);
   -webkit-box-decoration-break:clone;box-decoration-break:clone;
 }
-html[data-dark=true] .blk-text mark.note-highlight{
+html[data-dark=true] mark.note-highlight{
   background-image:linear-gradient(transparent 23.5%,#836716 23.5%,#836716 76.5%,transparent 76.5%);
 }
 #note-blocks .image-highlight::after{

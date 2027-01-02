@@ -4,8 +4,8 @@ var Guide = (function () {
   const steps = [
     {name:'笔记', title:'写下第一条笔记', icon:'note', tab:'notes', action:'打开全部笔记', tips:[
       '手机点底部「＋」，电脑点笔记列表上方的输入区。试着写下今天没弄懂的一道题。',
-      '点「#」加标签，用相册或相机插图。选中文字后点底栏「高亮」，或先点「高亮」再点图片。点「插入」可在图片后写字。',
-      '顶栏图标可以切换功能。手机点左上角「☰」展开侧栏，找资料、换背景或重看这份指南。'
+      '选中文字可高亮、划掉或折叠。重复操作可取消。先点「高亮」再点图片可加黄框，图片右上角「⋯」可旋转或折叠图片。',
+      '按住卡片右上角的六点手柄再拖动换位，点「⋯」可置顶或分享笔记。手机点左上角「☰」展开侧栏，找资料或重看指南。'
     ]},
     {name:'资料', title:'从课件到复习', icon:'file', tab:'materials', action:'打开资料', tips:[
       '从「资料」导入课件，或点笔记底部的回形针。支持 PDF、PPTX、DOCX、TXT 和 Markdown。',
@@ -53,7 +53,7 @@ var Guide = (function () {
       '外观设置和 API Key 仅保存在本机。重装前请妥善保管密钥，避免把含个人资料的备份发给他人。'
     ]}
   ];
-  let dialog, navigate, version, installation, current = 0;
+  let dialog, navigate, current = 0;
 
   function build() {
     dialog = document.createElement('dialog');
@@ -115,29 +115,22 @@ var Guide = (function () {
 
   function close() {
     if (!dialog || !dialog.open) return false;
-    try { localStorage.setItem(seenKey, installation || version); } catch (_) {}
     dialog.close();
     return true;
   }
 
   async function firstVisit() {
-    let id;
-    try {
-      if (window.RuibuViewer && typeof window.RuibuViewer.installationId === 'function') {
-        id = window.RuibuViewer.installationId();
-      } else if (/Electron\//i.test(navigator.userAgent)) {
-        const result = await fetch('api/installation', {cache:'no-store'});
-        if (result.ok) id = (await result.json()).id;
-      }
-    } catch (_) {}
-    installation = id ? version+':'+id : version;
-    try { if (localStorage.getItem(seenKey) === installation) return; } catch (_) {}
-    open(true);
+    // 兼容旧版的版本号和安装标识。首次展示就记录，直接退出也不用重看。
+    let seen = false;
+    try { seen = !!localStorage.getItem(seenKey); } catch (_) {}
+    const saved = await DB.get('kv', seenKey).catch(() => false);
+    if (!seen && !saved) open(true);
+    if (!seen) try { localStorage.setItem(seenKey, '1'); } catch (_) {}
+    if (!saved) await DB.set('kv', seenKey, true).catch(() => {});
   }
 
-  function bind(switchTab, buildVersion) {
+  function bind(switchTab) {
     navigate = switchTab;
-    version = buildVersion;
     for (const id of ['settings-guide','side-guide']) document.getElementById(id).onclick = () => open();
   }
 

@@ -121,7 +121,7 @@
   }
 
   /** 渲染一段文字（可含换行）为 HTML */
-  function inline(text, part) {
+  function inline(text, part, lineBreak) {
     if (!text) return '';
     part = part || function (raw, offset, math) { return math || esc(raw); };
     var pos = 0;
@@ -138,15 +138,24 @@
         else inner += inlineText(raw, offset, part);
         offset += raw.length;
       });
-      if (!mark) return inner;
-      return '<span class="md-li"><span class="md-li-mark">' + mark + '</span>' + inner + '</span>';
-    }).join('<br>');
+      var br = pos > text.length ? '' : lineBreak ? lineBreak(pos - 1) : '<br>';
+      if (!mark) return inner + br;
+      return '<span class="md-li"><span class="md-li-mark">' + mark + '</span>' + inner + '</span>' + br;
+    }).join('');
   }
 
-  function richText(items, first, end) {
+  function foldButton(id, open, preview) {
+    return preview ? '<span class="fold-preview">已折叠</span>' :
+      '<button class="note-fold" type="button" data-fold="' + esc(id) +
+      '" aria-expanded="' + !!open + '" aria-label="' + (open ? '收起内容' : '展开内容') +
+      '">' + (open ? '▾ 收起' : '▸ 展开') + '</button>';
+  }
+
+  function richText(items, first, end, expanded, preview) {
     var text = items.slice(first, end).map(function (it) { return it.v; }).join('');
     var index = first, base = 0;
-    return inline(text, function (raw, offset, math) {
+    var previousFold = first && items[first - 1].fold;
+    function part(raw, offset, math, br) {
       var stop = offset + raw.length, html = '';
       while (offset < stop) {
         while (index + 1 < end && base + items[index].v.length <= offset) {
@@ -154,15 +163,25 @@
         }
         var item = items[index];
         var next = math ? stop : Math.min(stop, base + item.v.length);
+        var open = expanded && expanded.has(item.fold);
+        if (item.fold && previousFold !== item.fold) {
+          html += foldButton(item.fold, open, preview);
+        }
+        previousFold = item.fold;
+        if (item.fold && !open) { offset = next; continue; }
+        if (br) return html + '<br>';
         var tag = item.highlight ? 'mark' : 'span';
-        html += '<' + tag + (item.highlight ? ' class="note-highlight"' : '') +
+        var cls = (item.highlight ? 'note-highlight' : '') + (item.strike ? ' note-strike' : '') +
+          (open ? ' fold-content' : '');
+        html += '<' + tag + (cls ? ' class="' + cls.trim() + '"' : '') +
           ' data-drop-item="' + index + '" data-offset="' + (offset - base) + '"' +
           (math ? ' data-math-length="' + raw.length + '"' : '') + '>' +
           (math || esc(text.slice(offset, next))) + '</' + tag + '>';
         offset = next;
       }
       return html;
-    });
+    }
+    return inline(text, part, function (offset) { return part('\n', offset, null, true); });
   }
 
   /** 纯文本预览：去掉标记，用于卡片摘要 */
@@ -191,25 +210,32 @@
   }
 
   /** 渲染一个文字块：文字（含 markdown/公式）+ 行内图片 + 行内标签板块 */
-  function rich(items) {
+  function rich(items, expanded, preview) {
     if (!items || !items.length) return '';
-    var html = '';
+    var html = '', ordinal = -1;
     for (var i = 0; i < items.length; i++) {
       var it = items[i];
       if (!it) continue;
       if (it.t === 'text') {
         var first = i;
         while (items[i + 1] && items[i + 1].t === 'text') i++;
-        html += richText(items, first, i + 1);
+        html += richText(items, first, i + 1, expanded, preview);
         continue;
+      }
+      if (it.t === 'img') ordinal++;
+      if (it.fold) {
+        var open = expanded && expanded.has(it.fold);
+        if (!i || it.fold !== items[i-1].fold) html += foldButton(it.fold, open, preview);
+        if (!open) continue;
       }
       if (it.t === 'tag') {
         html += '<span class="inline-tag" data-drop-item="' + i + '" data-tag="' + esc(it.v) + '">#' + esc(it.v) + '</span>';
         continue;
       }
       if (it.t === 'img') {
+        if (preview) continue;
         var src = (global.Store && global.Store.getThumbnail) ? global.Store.getThumbnail(it.imageId) : '';
-        html += '<span class="inline-img' + (it.highlight ? ' image-highlight' : '') + '" data-drop-item="' + i + '" data-iid="' + esc(it.imageId) + '">' +
+        html += '<span class="inline-img' + (it.highlight ? ' image-highlight' : '') + '" data-ordinal="' + ordinal + '" data-turns="' + (it.turns & 3) + '" data-drop-item="' + i + '" data-iid="' + esc(it.imageId) + '">' +
           '<img src="' + esc(src) + '" draggable="false" alt=""></span>';
       }
     }
@@ -220,6 +246,7 @@
     esc: esc,
     inline: inline,
     rich: rich,
+    foldButton: foldButton,
     plain: plain,
     prettyPlain: prettyPlain,
     hasKatex: hasKatex

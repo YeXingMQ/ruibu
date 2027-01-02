@@ -30,6 +30,7 @@ def run(browser, w, h):
     def wait():
         p.wait_for_function('window.__aiFillSettings !== undefined')
     wait()
+    p.wait_for_selector('#guide-dialog[open]')
     assert p.locator('#guide-topics button').count() == 10
     p.click("#guide-next")
     assert p.inner_text("#guide-title") == "从课件到复习"
@@ -147,10 +148,11 @@ def run(browser, w, h):
     assert p.locator('#memory-until').evaluate('el=>getComputedStyle(el).borderTopColor') == 'rgb(133, 147, 162)'
     assert p.locator('#topbar-nav').evaluate('el=>el.scrollWidth<=el.clientWidth+1') if w<=820 else True
     if w == 375:
-        p.evaluate("sessionStorage.setItem('test.installation','reinstalled')")
+        p.evaluate("sessionStorage.setItem('test.installation','updated')")
         p.reload()
-        p.wait_for_selector('#guide-dialog[open]')
-        p.click('#guide-skip')
+        wait()
+        assert p.locator('#guide-dialog[open]').count() == 0
+        p.evaluate("localStorage.removeItem('ruibu.guide.seen')")
         p.reload()
         wait()
         assert p.locator('#guide-dialog[open]').count() == 0

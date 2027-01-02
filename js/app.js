@@ -35,7 +35,7 @@
   };
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.3.1';
+  var BUILD = '1.4.1';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -270,6 +270,12 @@
     var time = document.createElement('span');
     time.className = 'note-time';
     time.textContent = fmtDate(n.createdAt);
+    if (n.pinned) {
+      var pin = document.createElement('span');
+      pin.className = 'note-badge note-pin';
+      pin.innerHTML = '<svg class="ico"><use href="#i-pin"/></svg>置顶';
+      head.appendChild(pin);
+    }
     head.appendChild(time);
     if (n.kind === 'diary') {
       var kd = document.createElement('span');
@@ -284,6 +290,14 @@
       head.appendChild(badge);
     }
     var menu = document.createElement('button');
+    var grip = document.createElement('button');
+    grip.className = 'icon-btn note-grip';
+    grip.title = '长按后拖动换位，也可用上下方向键';
+    grip.setAttribute('aria-label', '拖动笔记换位');
+    grip.innerHTML = '<svg class="ico" viewBox="0 0 24 24"><path stroke-width="3.5" stroke-linecap="round" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01"/></svg>';
+    grip.ontouchstart = function (e) { e.stopPropagation(); };
+    grip.onclick = function (e) { e.stopPropagation(); UI.toast('按住手柄再拖到另一条笔记上换位'); };
+    head.appendChild(grip);
     menu.className = 'icon-btn card-options';
     menu.setAttribute('aria-label', '笔记操作');
     menu.innerHTML = '<svg class="ico"><use href="#i-more"/></svg>';
@@ -302,7 +316,7 @@
       var body = document.createElement('div');
       body.className = 'note-body';
       body.classList.toggle('has-heading', /^[^\n]{1,32}\n/.test(tb.text));
-      body.innerHTML = cardText(tb.text);
+      body.innerHTML = cardText(tb, 420);
       card.appendChild(body);
     }
 
@@ -314,7 +328,7 @@
       card.appendChild(summary);
     }
     // 图片：最多 6 张
-    var imgs = (n.blocks || []).filter(function (b) { return b.type === 'image' && b.imageId; });
+    var imgs = (n.blocks || []).filter(function (b) { return b.type === 'image' && b.imageId && !b.fold; });
     if (imgs.length) {
       var thumbs = document.createElement('div');
       thumbs.className = 'note-thumbs';
@@ -322,6 +336,7 @@
       imgs.slice(0, 6).forEach(function (b) {
         var im = document.createElement('img');
         im.src = Store.getThumbnail(b.imageId);
+        im.dataset.turns = b.turns || 0;
         im.loading = 'lazy';
         im.draggable = false;
         im.addEventListener('click', function (e) {
@@ -342,16 +357,138 @@
     return card;
   }
 
+  function bindNoteOrder() {
+    var list = $('note-list'), pane = $('view-notes'), drag;
+    function swap(card, target) {
+      if (!target || target === card) return;
+      if (!Store.swapNotes(card.dataset.id, target.dataset.id)) {
+        UI.toast('置顶笔记和普通笔记只能在各自区域内换位');
+        return;
+      }
+      var slot = document.createComment('note');
+      target.replaceWith(slot);
+      card.replaceWith(target);
+      slot.replaceWith(card);
+      card.querySelector('.note-grip').focus({preventScroll:true});
+      card.scrollIntoView({block:'nearest'});
+    }
+    list.addEventListener('keydown', function (e) {
+      if (!e.target.closest('.note-grip') || !['ArrowUp','ArrowDown'].includes(e.key)) return;
+      e.preventDefault();
+      var card = e.target.closest('.note-card');
+      swap(card, e.key === 'ArrowUp' ? card.previousElementSibling : card.nextElementSibling);
+    });
+    list.addEventListener('pointerdown', function (e) {
+      var grip = e.target.closest('.note-grip');
+      if (e.pointerType === 'touch' || !grip || drag || e.button !== 0 || !e.isPrimary) return;
+      list.setPointerCapture(e.pointerId);
+      drag = {id:e.pointerId, card:grip.closest('.note-card'), start:e.clientY};
+    });
+    // 手指在手柄上滑动也能滚动列表。只有原地按住后才接管触摸。
+    var hold;
+    function cancelHold() {
+      if (hold) clearTimeout(hold.timer);
+      hold = null;
+    }
+    list.addEventListener('touchstart', function (e) {
+      cancelHold();
+      if (drag && drag.touch) finish({pointerId:drag.id});
+      var grip = e.target.closest('.note-grip');
+      if (!grip || drag || e.touches.length !== 1) return;
+      var point = e.touches[0], card = grip.closest('.note-card');
+      hold = {x:point.clientX, y:point.clientY, timer:setTimeout(function () {
+        hold = null;
+        if (!list.contains(card)) return;
+        drag = {touch:true, id:point.identifier, card:card, start:point.clientY};
+        card.classList.add('swap-ready');
+        if (navigator.vibrate) navigator.vibrate(12);
+      }, 450)};
+    }, {capture:true, passive:true});
+    pane.addEventListener('scroll', cancelHold, {passive:true});
+    list.addEventListener('touchmove', function (e) {
+      var point = e.touches[0];
+      if (hold && Math.hypot(point.clientX - hold.x, point.clientY - hold.y) > 8) cancelHold();
+      if (!drag || !drag.touch || point.identifier !== drag.id) return;
+      if (!e.cancelable) { finish({pointerId:drag.id}); return; }
+      e.preventDefault();
+      move(point);
+    }, {passive:false});
+    function touchFinish(e) {
+      cancelHold();
+      if (!drag || !drag.touch) return;
+      var point = e.changedTouches[0];
+      if (e.cancelable) e.preventDefault();
+      finish({pointerId:drag.id, type:e.type === 'touchend' ? 'pointerup' : 'cancel',
+        clientX:point.clientX, clientY:point.clientY});
+    }
+    list.addEventListener('touchend', touchFinish, {passive:false});
+    list.addEventListener('touchcancel', touchFinish);
+    window.addEventListener('blur', function () {
+      cancelHold();
+      if (drag) finish({pointerId:drag.id});
+    });
+    function targetAt(x, y) {
+      var hit = document.elementFromPoint(x, y);
+      var card = hit && hit.closest('.note-card');
+      return card && list.contains(card) && card !== drag.card ? card : null;
+    }
+    function track() {
+      var r = pane.getBoundingClientRect();
+      var step = drag.y < r.top + 44 ? -9 : drag.y > r.bottom - 58 ? 9 : 0;
+      if (step) pane.scrollTop += step;
+      var target = targetAt(drag.x, drag.y);
+      if (drag.target !== target) {
+        if (drag.target) drag.target.classList.remove('swap-target');
+        drag.target = target;
+        if (target) target.classList.add('swap-target');
+      }
+      drag.frame = requestAnimationFrame(track);
+    }
+    list.addEventListener('pointermove', function (e) {
+      if (drag && !drag.touch && e.pointerId === drag.id) move(e);
+    });
+    function move(e) {
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+      if (!drag.frame && Math.abs(drag.y - drag.start) > 5) {
+        drag.card.classList.add('swapping');
+        track();
+      }
+    }
+    function finish(e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      cancelAnimationFrame(drag.frame);
+      drag.card.classList.remove('swapping', 'swap-ready');
+      if (drag.target) drag.target.classList.remove('swap-target');
+      if (e.type === 'pointerup' && drag.frame && list.contains(drag.card)) {
+        swap(drag.card, targetAt(e.clientX, e.clientY));
+      }
+      drag = null;
+    }
+    ['pointerup','pointercancel','lostpointercapture'].forEach(function (event) {
+      list.addEventListener(event, function (e) { if (drag && !drag.touch) finish(e); });
+    });
+  }
+
   /** 卡片里的文字：限制长度，公式/粗体正常渲染 */
-  function cardText(text) {
-    var s = String(text || '');
-    var cut = s.length > 420 ? s.slice(0, 420) + '…' : s;
-    return RUIBU.inline(cut);
+  function cardText(block, limit) {
+    var items = [];
+    for (var item of block.items) {
+      if (item.t === 'img') { if (item.fold) items.push(item); continue; }
+      if (limit && item.v.length > limit) {
+        items.push({ ...item, v:item.v.slice(0, limit) + '…' });
+        break;
+      }
+      items.push(item);
+      if (limit && (limit -= item.v.length) === 0) break;
+    }
+    return RUIBU.rich(items, null, true);
   }
 
   /* ---------- 右键 / 长按 ---------- */
   function attachCardMenu(el, note) {
     el.addEventListener('contextmenu', function (e) {
+      if (e.target.closest('.note-grip')) { e.preventDefault(); return; }
       if (e.target.closest('img') && e.ctrlKey) return;
       e.preventDefault();
       App.suppressClick = true;
@@ -381,9 +518,24 @@
     el.addEventListener('touchcancel', function () { clearTimeout(timer); });
   }
 
+  function pinAction(note) {
+    return { label: note.pinned ? '取消置顶' : '置顶笔记', icon: 'i-pin', onClick: function () {
+      var pin = !note.pinned;
+      Store.updateNote(note.id, { pinned: pin ? Date.now() : 0 });
+      renderNotes();
+      if (pin) $('view-notes').scrollTop = 0;
+      UI.toast(pin ? '笔记已置顶' : '已取消置顶');
+    }};
+  }
+
   function noteMenuItems(note) {
     var items = [
       { label: '打开', icon: 'i-note', onClick: function () { openNote(note.id); } },
+      pinAction(note),
+      { label: '分享笔记', icon: 'i-share', onClick: function () {
+        if (App.activeBlock) App.activeBlock.el.__finishEdit();
+        NoteShare.open(note);
+      }},
       { label: '查看局部关系图', icon: 'i-graph', onClick: function () { showLocalGraph(note.id); } },
       {
         label: '加图片', icon: 'i-image', onClick: function () {
@@ -463,18 +615,19 @@
     if (!note) return;
     var gallery = [];
     var start = -1;
-    function add(imageId, id, order) {
-      var src = Store.getImage(imageId);
+    function add(item, id, order) {
+      if (item.fold && (!App.noteId || !expandedFolds.has(item.fold))) return;
+      var src = Store.getImage(item.imageId);
       if (!src) return;
       if (id === blockId && order === ordinal) start = gallery.length;
-      gallery.push({ src: src });
+      gallery.push({ src: src, turns: item.turns & 3 });
     }
     (note.blocks || []).forEach(function (block) {
-      if (block.type === 'image') add(block.imageId, block.id, -1);
+      if (block.type === 'image') add(block, block.id, -1);
       else {
         var n = 0;
         (block.items || []).forEach(function (item) {
-          if (item.t === 'img') add(item.imageId, block.id, n++);
+          if (item.t === 'img') add(item, block.id, n++);
         });
       }
     });
@@ -589,7 +742,9 @@
       img.draggable = false;
       img.decoding = 'async';
       el.appendChild(img);
-      var page = { index: at, el: el, img: img, width: 0, height: 0 };
+      var turns = photos[at].turns || 0;
+      var page = { index: at, el: el, img: img, width: 0, height: 0,
+        rotation: turns ? ' rotate(' + turns * 90 + 'deg)' : '' };
       pages.set(at, page);
       img.addEventListener('error', function () {
         if (lifecycle.signal.aborted || pages.get(at) !== page) return;
@@ -599,7 +754,9 @@
       }, { once: true });
       img.addEventListener('load', function () {
         page.loaded = true;
-        page.long = img.naturalHeight > img.naturalWidth * 3;
+        page.sourceWidth = turns % 2 ? img.naturalHeight : img.naturalWidth;
+        page.sourceHeight = turns % 2 ? img.naturalWidth : img.naturalHeight;
+        page.long = page.sourceHeight > page.sourceWidth * 3;
         // 原始长截图远大于普通照片，只有滑到它的方向时才要求完整解码。
         var large = img.naturalHeight * img.naturalWidth > 6000000;
         if (!large || page.demanded || page === active) decodePage(page);
@@ -676,7 +833,7 @@
       var bounds = panBounds();
       x = Math.max(-bounds.x, Math.min(bounds.x, x));
       y = Math.max(-bounds.y, Math.min(bounds.y, y));
-      if (active) active.img.style.transform = translate(x, y) + ' scale(' + scale + ')';
+      if (active) active.img.style.transform = translate(x, y) + ' scale(' + scale + ')' + active.rotation;
       reset.textContent = Math.round(scale * 100) + '%';
       zoomOut.disabled = scale <= 1;
       zoomIn.disabled = scale >= 6;
@@ -696,14 +853,14 @@
     function fitPage(page) {
       if (!page.ready || !page.img.naturalWidth) return;
       var w = stageWidth - insetX * 2, h = stageHeight - insetY * 2;
-      var ratio = page.long ? Math.min(1, w / page.img.naturalWidth) :
-        Math.min(w / page.img.naturalWidth, h / page.img.naturalHeight);
+      var ratio = page.long ? Math.min(1, w / page.sourceWidth) :
+        Math.min(w / page.sourceWidth, h / page.sourceHeight);
       ratio = Math.max(0, ratio);
-      page.width = page.img.naturalWidth * ratio;
-      page.height = page.img.naturalHeight * ratio;
-      page.img.style.width = page.width + 'px';
-      page.img.style.height = page.height + 'px';
-      page.img.style.transform = translate(0, page.long ? Math.max(0, (page.height - stageHeight) / 2 + insetY) : 0);
+      page.width = page.sourceWidth * ratio;
+      page.height = page.sourceHeight * ratio;
+      page.img.style.width = page.img.naturalWidth * ratio + 'px';
+      page.img.style.height = page.img.naturalHeight * ratio + 'px';
+      page.img.style.transform = translate(0, page.long ? Math.max(0, (page.height - stageHeight) / 2 + insetY) : 0) + page.rotation;
     }
 
     function measure() {
@@ -758,7 +915,7 @@
       var step = pageStep(dir);
       page.el.style.transform = translate(dir.x * step, dir.y * step);
       var top = page.long ? Math.max(0, (page.height - stageHeight) / 2 + insetY) : 0;
-      page.img.style.transform = translate(0, top);
+      page.img.style.transform = translate(0, top) + page.rotation;
     }
 
     function endMotion(target) {
@@ -1044,7 +1201,9 @@
   window.__ruibuHasLayer = function () { return layerStack.length; };
 
   /* ================= 笔记详情 ================= */
+  var expandedFolds = new Set();
   function openNote(id) {
+    expandedFolds.clear();
     var note = Store.getNote(id);
     if (!note) return;
     var already = (App.noteId === id) && !$('sheet-note').classList.contains('hidden');
@@ -1099,7 +1258,7 @@
     el.classList.remove('editing');
     var emptyGap = b.imageSeparator && blockIsEmpty(b);
     el.classList.toggle('image-separator', !!emptyGap);
-    el.innerHTML = emptyGap ? '' : RUIBU.rich(b.items || []);
+    el.innerHTML = emptyGap ? '' : RUIBU.rich(b.items || [], expandedFolds);
     el.querySelectorAll('.inline-img').forEach(addImageMenuButton);
     if (!emptyGap) return;
 
@@ -1123,6 +1282,11 @@
   var imageDrag = null;
   var blockDragClick = false;
   var imageTool = null;
+
+  function imageOrdinal(block, handle) {
+    if (handle.dataset.ordinal !== undefined) return Number(handle.dataset.ordinal);
+    return Array.from(block.querySelectorAll('.inline-img')).indexOf(handle);
+  }
 
   function bindImageDrag() {
     var box = $('note-blocks');
@@ -1156,6 +1320,14 @@
         e.stopImmediatePropagation();
         return;
       }
+      var toggle = e.target.closest('.note-fold');
+      if (toggle) {
+        e.stopPropagation();
+        var id = toggle.dataset.fold;
+        if (!expandedFolds.delete(id)) expandedFolds.add(id);
+        renderBlocks(Store.getNote(App.noteId));
+        return;
+      }
       var menuButton = e.target.closest('.image-menu-button');
       if (menuButton) {
         e.stopPropagation();
@@ -1172,7 +1344,7 @@
       var img = handle.matches('img') ? handle : handle.querySelector('img');
       if (img && img.getAttribute('src')) {
         var block = handle.closest('[data-bid]');
-        var ordinal = block ? Array.from(block.querySelectorAll('.inline-img')).indexOf(handle) : -1;
+        var ordinal = block ? imageOrdinal(block, handle) : -1;
         if (block) viewNoteImage(Store.getNote(App.noteId), block.dataset.bid, ordinal);
       }
       e.stopPropagation();
@@ -1200,7 +1372,7 @@
     var img = handle.matches('img') ? handle : handle.querySelector('img');
     var blockEl = handle.closest('[data-bid]');
     if (!note || !img || !blockEl || !img.getAttribute('src')) return;
-    var ordinal = Array.from(blockEl.querySelectorAll('.inline-img')).indexOf(handle);
+    var ordinal = imageOrdinal(blockEl, handle);
     var rect = handle.getBoundingClientRect();
     var st = {
       handle: handle, img: img, grid: handle.closest('.img-grid'),
@@ -1276,6 +1448,7 @@
     st.ghost.className = 'image-drag-ghost';
     var img = new Image();
     img.src = st.img.src;
+    img.dataset.turns = st.handle.dataset.turns || 0;
     st.ghost.appendChild(img);
     document.body.appendChild(st.ghost);
     st.caret = document.createElement('div');
@@ -1537,6 +1710,8 @@
     if (source.type === 'image') {
       img = { t: 'img', imageId: source.imageId, w: source.w || Math.round(st.width) };
       if (source.highlight) img.highlight = true;
+      if (source.turns) img.turns = source.turns;
+      if (source.fold) img.fold = source.fold;
     } else {
       var ordinal = st.ordinal;
       imageIndex = sourceItems.findIndex(function (item) { return item.t === 'img' && ordinal-- === 0; });
@@ -1555,12 +1730,16 @@
     }
     if (textItems) {
       var at = textItems.findIndex(function (item) { return item.t === 'drop'; });
+      var left = textItems[at-1], right = textItems[at+1];
+      if (left && right && left.fold && left.fold === right.fold) img.fold = left.fold;
       textItems.splice(at, 1, img);
       dest.items = textItems;
     } else if (drop.kind !== 'delete') {
       var block = source.type === 'image' ? source : Store.newBlock('image', { imageId: img.imageId });
       block.w = img.w;
       if (img.highlight) block.highlight = true;
+      if (img.turns) block.turns = img.turns;
+      if (img.fold) block.fold = img.fold;
       note.blocks.splice(note.blocks.indexOf(dest) + (drop.after ? 1 : 0), 0, block);
     }
 
@@ -1569,10 +1748,11 @@
     renderAll();
   }
 
-  function editableImage(iid, w, highlight) {
+  function editableImage(iid, w, highlight, turns) {
     var frame = document.createElement('span');
     frame.className = highlight ? 'inline-img image-highlight' : 'inline-img';
     frame.dataset.iid = iid;
+    if (turns) frame.dataset.turns = turns;
     frame.dataset.w = w;
     frame.contentEditable = 'false';
     var img = document.createElement('img');
@@ -1611,6 +1791,34 @@
     App.activeBlock = { el: el, note: note, block: b };
 
     var timer = null;
+    // 移出删除线再让浏览器输入，避免新字和换行继承已完成状态。
+    function beforeInput(e) {
+      if (!e.inputType.startsWith('insert')) return;
+      var sel = window.getSelection();
+      if (!sel.rangeCount) return;
+      var range = sel.getRangeAt(0), node = range.startContainer;
+      var parent = node.nodeType === 3 ? node.parentElement : node;
+      var strike = parent.closest('s.note-strike');
+      if (!strike && node.nodeType === 1 && range.startOffset) {
+        var prev = node.childNodes[range.startOffset - 1];
+        if (prev.nodeType === 1 && prev.matches('s.note-strike')) strike = prev;
+      }
+      if (!strike || !el.contains(strike)) return;
+      if (!range.collapsed) range.deleteContents();
+      if (!strike.isConnected) return;
+      var caret = document.createElement('span');
+      caret.dataset.caret = '';
+      caret.textContent = '\u200b';
+      if (strike.contains(range.startContainer)) {
+        var tail = range.cloneRange();
+        tail.setEnd(strike, strike.childNodes.length);
+        var right = strike.cloneNode(false);
+        right.appendChild(tail.extractContents());
+        if (right.textContent || right.querySelector('br')) strike.after(right);
+      }
+      strike.after(caret);
+      sel.collapse(caret.firstChild, 1);
+    }
     function onInput() {
       if (makeTagChip(el)) { /* 刚生成了标签板块 */ }
       if (timer) clearTimeout(timer);
@@ -1648,6 +1856,7 @@
       el.removeAttribute('role');
       el.removeAttribute('aria-multiline');
       el.removeAttribute('aria-label');
+      el.removeEventListener('beforeinput', beforeInput);
       el.removeEventListener('input', onInput);
       el.removeEventListener('blur', onBlur);
       el.removeEventListener('keydown', onKey);
@@ -1659,6 +1868,7 @@
     function onBlur() { finish(); }
     el.__finishEdit = finish;
 
+    el.addEventListener('beforeinput', beforeInput);
     el.addEventListener('input', onInput);
     el.addEventListener('blur', onBlur);
     el.addEventListener('keydown', onKey);
@@ -1669,13 +1879,19 @@
     return items.map(function (it) {
       if (it.t === 'text') {
         var text = RUIBU.esc(it.v || '').replace(/\n/g, '<br>');
-        return it.highlight ? '<mark class="note-highlight">' + text + '</mark>' : text;
+        if (it.highlight) text = '<mark class="note-highlight">' + text + '</mark>';
+        if (it.strike) text = '<s class="note-strike">' + text + '</s>';
+        if (it.fold) text = '<span data-fold="' + RUIBU.esc(it.fold) + '">' + text + '</span>';
+        return text;
       }
       if (it.t === 'tag') {
-        return '<span class="inline-tag" contenteditable="false" data-tag="' + RUIBU.esc(it.v) + '">#' + RUIBU.esc(it.v) + '</span>';
+        return '<span class="inline-tag" contenteditable="false"' +
+          (it.fold ? ' data-fold="' + RUIBU.esc(it.fold) + '"' : '') + ' data-tag="' + RUIBU.esc(it.v) + '">#' + RUIBU.esc(it.v) + '</span>';
       }
       if (it.t === 'img') {
-        return editableImage(it.imageId, it.w || 130, it.highlight).outerHTML;
+        var frame = editableImage(it.imageId, it.w || 130, it.highlight, it.turns);
+        if (it.fold) frame.dataset.fold = it.fold;
+        return frame.outerHTML;
       }
       return '';
     }).join('');
@@ -1683,12 +1899,11 @@
 
   function serializeBlock(el, range, selected) {
     var items = [], length = 0, line = '';
-    function append(text, highlight, node, skip) {
+    function append(text, format, node, skip) {
       if (!text) return;
       var item = items[items.length - 1];
-      if (!item || item.t !== 'text' || !!item.highlight !== highlight) {
-        item = { t: 'text', v: '' };
-        if (highlight) item.highlight = true;
+      if (!item || item.t !== 'text' || !Store.sameFormat(item, format)) {
+        item = { t: 'text', v: '', ...format };
         items.push(item);
       }
       if (range && node) selectText(range, node, item, item.v.length, selected, skip);
@@ -1696,17 +1911,17 @@
       line = text.slice(-1);
       length += text.length;
     }
-    (function walk(node, highlight) {
+    (function walk(node, format) {
       for (var i = 0; i < node.childNodes.length; i++) {
         var n = node.childNodes[i];
         if (n.nodeType === 3) {
           // 光标占位符不进入正文、搜索或备份。
           var skip = node.hasAttribute('data-caret') && n === node.firstChild && n.data[0] === '\u200b' ? 1 : 0;
-          append(n.data.slice(skip), highlight, n, skip);
+          append(n.data.slice(skip), format, n, skip);
           continue;
         }
         if (n.nodeType !== 1) continue;
-        if (n.tagName === 'BR') { append('\n', highlight); continue; }
+        if (n.tagName === 'BR') { append('\n', format); continue; }
         if (n.hasAttribute('data-drop-marker')) {
           items.push({ t: 'drop' });
           continue;
@@ -1716,6 +1931,8 @@
         if (n.dataset.iid && (n.tagName === 'IMG' || n.classList.contains('inline-img'))) {
           var image = { t: 'img', imageId: n.dataset.iid, w: parseInt(n.dataset.w || n.style.width || 130, 10) || 130 };
           if (n.classList.contains('image-highlight')) image.highlight = true;
+          if (n.dataset.turns & 3) image.turns = n.dataset.turns & 3;
+          if (n.dataset.fold || format.fold) image.fold = n.dataset.fold || format.fold;
           if (range && range.intersectsNode(n)) selected.set(image, [0, 1]);
           items.push(image);
           line = '';
@@ -1723,17 +1940,24 @@
           continue;
         }
         if (n.dataset.tag) {
-          items.push({ t: 'tag', v: n.dataset.tag });
+          var tag = { t: 'tag', v: n.dataset.tag };
+          if (n.dataset.fold || format.fold) tag.fold = n.dataset.fold || format.fold;
+          if (range && range.intersectsNode(n)) selected.set(tag, [0, 1]);
+          items.push(tag);
           line = '';
           length++;
           continue;
         }
         var paragraph = n.tagName === 'DIV' || n.tagName === 'P';
-        if (paragraph && line && line !== '\n') append('\n', highlight);
-        walk(n, highlight || n.matches('mark.note-highlight'));
-        if (paragraph && line && line !== '\n') append('\n', highlight);
+        if (paragraph && line && line !== '\n') append('\n', format);
+        var inner = { ...format };
+        if (n.matches('mark.note-highlight')) inner.highlight = true;
+        if (n.matches('.note-strike')) inner.strike = true;
+        if (n.dataset.fold) inner.fold = n.dataset.fold;
+        walk(n, inner);
+        if (paragraph && line && line !== '\n') append('\n', format);
       }
-    })(el, false);
+    })(el, {});
     return items.length ? items : [{ t: 'text', v: '' }];
   }
 
@@ -1820,6 +2044,8 @@
         var image = Store.newBlock('image', { imageId: item.imageId });
         image.w = item.w;
         if (item.highlight) image.highlight = true;
+        if (item.turns) image.turns = item.turns;
+        if (item.fold) image.fold = item.fold;
         return image;
       });
     });
@@ -1837,22 +2063,36 @@
     }
     if (changed) Store.setBlocks(note.id, note.blocks);
 
+    // 跨段选区共享一个开关，收起的整块图不占网格位置。
+    var folds = new Set();
     // 连续的整块图片合成「一行四个」的网格
     var i = 0;
     while (i < note.blocks.length) {
       var b = note.blocks[i];
       if (b.type === 'image') {
         var run = [];
-        while (i < note.blocks.length && note.blocks[i].type === 'image') {
-          run.push(note.blocks[i]);
-          i++;
+        while (i < note.blocks.length && note.blocks[i].type === 'image' && note.blocks[i].fold === b.fold) {
+          run.push(note.blocks[i++]);
         }
-        box.appendChild(imageGridEl(note, run));
+        if (b.fold && !folds.has(b.fold)) {
+          folds.add(b.fold);
+          box.insertAdjacentHTML('beforeend', RUIBU.foldButton(b.fold, expandedFolds.has(b.fold)));
+          box.lastElementChild.classList.add('block-fold');
+        }
+        if (!b.fold || expandedFolds.has(b.fold)) box.appendChild(imageGridEl(note, run));
       } else if (b.type === 'file') {
         box.appendChild(Study.card(note,b));
         i++;
       } else {
         var textBlock = textBlockEl(note, b);
+        textBlock.querySelectorAll('.note-fold').forEach(function (toggle) {
+          if (folds.has(toggle.dataset.fold)) toggle.remove();
+          folds.add(toggle.dataset.fold);
+        });
+        if (!textBlock.hasChildNodes() && b.items.length && b.items.every(function (item) { return item.fold; })) {
+          i++;
+          continue;
+        }
         if (b.sourceFile) {
           var source = Study.source(note,b.sourceFile);
           if (source) box.appendChild(source);
@@ -1891,17 +2131,37 @@
     var r = button.getBoundingClientRect();
     var viewport = window.visualViewport;
     var bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
-    var above = r.bottom + 204 > bottom;
+    var above = r.bottom + 282 > bottom && r.top - (viewport ? viewport.offsetTop : 0) > bottom - r.bottom;
+    var turns = frame.dataset.turns & 3;
+    var host = frame.closest('[data-bid]');
+    var parent = note.blocks.find(function (b) { return b.id === host.dataset.bid; });
+    var pos = imageOrdinal(host, frame);
+    var folded = host.isContentEditable ? frame.dataset.fold :
+      (parent.type === 'image' ? parent : parent.items[Number(frame.dataset.dropItem)]).fold;
     openCtxMenu(r.left, above ? r.top - 4 : r.bottom + 4, [
-      { label: '复制图片', icon: 'i-copy', onClick: function () { copyNoteImage(frame.dataset.iid); } },
-      { label: '提取文字', icon: 'i-note', onClick: function () { readNoteImage(frame.dataset.iid); } },
+      { label: '复制图片', icon: 'i-copy', onClick: function () { copyNoteImage(frame.dataset.iid, turns); } },
+      { label: '提取文字', icon: 'i-note', onClick: function () { readNoteImage(frame.dataset.iid, turns); } },
+      { label: '顺时针旋转 90°', icon: 'i-rotate', onClick: function () {
+        frame.dataset.turns = (turns + 1) % 4;
+        saveImageFormat(note, frame);
+      }},
       { label: frame.classList.contains('image-highlight') ? '取消图片高亮' : '高亮图片',
         icon: 'i-highlight', onClick: function () { toggleImageHighlight(note, frame); } },
+      { label: folded ? '取消图片折叠' : '折叠图片', icon: 'i-image', onClick: function () {
+        if (App.activeBlock) App.activeBlock.el.__finishEdit();
+        var item = parent.type === 'image' ? parent : parent.items.filter(function (it) { return it.t === 'img'; })[pos];
+        if (!item) return;
+        if (item.fold) delete item.fold;
+        else item.fold = Store.uid('fold_');
+        Store.setBlocks(note.id, note.blocks);
+        renderBlocks(note);
+        renderNotes();
+      }},
       { label: '删除图片', icon: 'i-trash', danger: true, onClick: function () { deleteNoteImage(note, frame); } }
     ], above);
   }
 
-  function readNoteImage(id) {
+  function readNoteImage(id, turns) {
     var src = Store.getImage(id);
     if (!src) { UI.toast('找不到这张图片'); return; }
     var ctrl = new AbortController(), body = document.createElement('div');
@@ -1930,9 +2190,11 @@
     ]}).then(function () { ctrl.abort(); });
     var copy = $('modal-actions').querySelector('.primary');
     copy.hidden = true;
-    OCR.image(src, {signal:ctrl.signal, onProgress:function (value) {
-      status.textContent = '正在本机识别 · ' + Math.round(value * 100) + '%';
-    }}).then(function (text) {
+    Promise.resolve(turns ? imagePng(src, turns) : src).then(function (source) {
+      return OCR.image(source, {signal:ctrl.signal, onProgress:function (value) {
+        status.textContent = '正在本机识别 · ' + Math.round(value * 100) + '%';
+      }});
+    }).then(function (text) {
       result.value = text;
       result.hidden = copy.hidden = !text;
       status.textContent = text ? '可校对后复制。手写字、公式和表格请对照原图。' : '未识别出文字，请尝试更清晰的图片';
@@ -1941,7 +2203,7 @@
     });
   }
 
-  async function copyNoteImage(id) {
+  async function copyNoteImage(id, turns) {
     var src = Store.getImage(id);
     if (!src) { UI.toast('找不到这张图片'); return; }
     if (!navigator.clipboard || !navigator.clipboard.write || typeof ClipboardItem !== 'function') {
@@ -1950,22 +2212,25 @@
     }
     try {
       // 从点击事件发起写入，原图解码可在剪贴板接收数据前完成。
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': clipboardPng(src) })]);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': imagePng(src, turns) })]);
       UI.toast('图片已复制');
     } catch (error) {
       UI.toast('复制图片失败，请重试');
     }
   }
 
-  async function clipboardPng(src) {
+  async function imagePng(src, turns) {
     var blob = await (await fetch(src)).blob();
-    if (blob.type === 'image/png') return blob;
+    if (!turns && blob.type === 'image/png') return blob;
     var image = await createImageBitmap(blob);
     try {
       var canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      canvas.getContext('2d').drawImage(image, 0, 0);
+      canvas.width = turns % 2 ? image.height : image.width;
+      canvas.height = turns % 2 ? image.width : image.height;
+      var ctx = canvas.getContext('2d');
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(turns * Math.PI / 2);
+      ctx.drawImage(image, -image.width / 2, -image.height / 2);
       return await new Promise(function (resolve, reject) {
         canvas.toBlob(function (png) {
           if (png) resolve(png);
@@ -1982,7 +2247,7 @@
     var blockEl = frame.closest('[data-bid]');
     var block = note.blocks.find(function (b) { return b.id === blockEl.dataset.bid; });
     if (!block) return;
-    var ordinal = Array.from(blockEl.querySelectorAll('.inline-img')).indexOf(frame);
+    var ordinal = imageOrdinal(blockEl, frame);
     if (App.activeBlock && App.activeBlock.el.__finishEdit) App.activeBlock.el.__finishEdit();
     var item = block.type === 'text' && block.items.filter(function (it) { return it.t === 'img'; })[ordinal];
     if (block.type === 'text' && (!item || item.imageId !== frame.dataset.iid)) return;
@@ -2005,17 +2270,23 @@
   }
 
   function toggleImageHighlight(note, frame) {
+    frame.classList.toggle('image-highlight');
+    saveImageFormat(note, frame);
+  }
+
+  function saveImageFormat(note, frame) {
     var el = frame.closest('[data-bid]');
     if (!note || !el || !el.isConnected) return;
     var block = note.blocks.find(function (b) { return b.id === el.dataset.bid; });
     if (!block) return;
-    var enabled = frame.classList.toggle('image-highlight');
     if (el.isContentEditable) {
       saveBlockEdits(el, note, block, true);
       return;
     }
     var item = block.type === 'image' ? block : block.items[Number(frame.dataset.dropItem)];
-    setHighlight(item, enabled);
+    setHighlight(item, frame.classList.contains('image-highlight'));
+    if (frame.dataset.turns & 3) item.turns = frame.dataset.turns & 3;
+    else delete item.turns;
     Store.setBlocks(note.id, note.blocks);
   }
 
@@ -2038,7 +2309,7 @@
     box.classList.toggle('is-image-highlighting', marking);
     toggle.classList.toggle('hidden', !handles.length);
     toggle.setAttribute('aria-pressed', String(active));
-    toggle.lastElementChild.textContent = active ? '点选图片' : '插入';
+    toggle.lastElementChild.textContent = active ? '选图' : '插入';
     toggle.title = active ? '取消插入' : '在图片后插入文字或空行';
     toggle.setAttribute('aria-label', toggle.title);
     box.classList.toggle('is-image-splitting', !!imageTool);
@@ -2067,7 +2338,7 @@
     }
     var block = handle.closest('[data-bid]');
     if (!note || !block) return;
-    var ordinal = Array.from(block.querySelectorAll('.inline-img')).indexOf(handle);
+    var ordinal = imageOrdinal(block, handle);
     var r = handle.getBoundingClientRect();
     var above = r.bottom + 120 > (window.visualViewport ? window.visualViewport.height : window.innerHeight);
     openCtxMenu(r.left, above ? r.top - 4 : r.bottom + 4, [
@@ -2112,6 +2383,7 @@
       cell.className = b.highlight ? 'img-cell image-highlight' : 'img-cell';
       cell.dataset.bid = b.id;
       cell.dataset.iid = b.imageId;
+      if (b.turns) cell.dataset.turns = b.turns;
 
       var img = document.createElement('img');
       img.src = Store.getThumbnail(b.imageId);
@@ -2158,7 +2430,7 @@
     el.querySelectorAll('[data-drop-item]').forEach(function (part) {
       if (!range.intersectsNode(part)) return;
       var i = Number(part.dataset.dropItem), item = items[i];
-      if (item.t === 'img') selected.set(item, [0, 1]);
+      if (item.t === 'img' || item.t === 'tag') selected.set(item, [0, 1]);
       if (item.t !== 'text') return;
       var offset = Number(part.dataset.offset);
       var math = Number(part.dataset.mathLength);
@@ -2173,12 +2445,30 @@
     });
   }
 
+  // 两段选中文字之间可能有独立的换行或 Markdown 定界符，一并纳入选区。
+  function includeTextGaps(items, selected) {
+    var start = -1;
+    items.forEach(function (item, index) {
+      if (item.t !== 'text' || (item.fold && !expandedFolds.has(item.fold) && !selected.has(item))) {
+        start = -1;
+        return;
+      }
+      if (!selected.has(item)) return;
+      if (start !== -1) {
+        selected.get(items[start])[1] = items[start].v.length;
+        for (var j = start + 1; j < index; j++) selected.set(items[j], [0, items[j].v.length]);
+        selected.get(item)[0] = 0;
+      }
+      start = index;
+    });
+  }
+
   function setHighlight(item, enabled) {
     if (enabled) item.highlight = true;
     else delete item.highlight;
   }
 
-  function highlightSelection(note, range) {
+  function formatSelection(note, range, action) {
     var selected = new Map(), changes = [];
     var blocks = new Map(note.blocks.map(function (b) { return [b.id, b]; }));
     $('note-blocks').querySelectorAll('.blk-text, .img-cell').forEach(function (el) {
@@ -2189,33 +2479,43 @@
       if (block.type === 'image') selected.set(block, [0, 1]);
       else if (el.isContentEditable) items = serializeBlock(el, range, selected);
       else selectRichText(range, el, items, selected);
+      if (block.type === 'text') includeTextGaps(items, selected);
       changes.push({ el: el, block: block, items: items });
     });
-    if (!selected.size) { UI.toast('请选择正文文字或图片'); return; }
-    var enabled = Array.from(selected.keys()).some(function (item) { return !item.highlight; });
+    selected.forEach(function (_, item) {
+      if (action === 'strike' && item.t !== 'text' || action !== 'fold' && item.t === 'tag') selected.delete(item);
+    });
+    if (!selected.size) { UI.toast(action === 'highlight' ? '请选择正文文字或图片' : '请选择正文文字'); return; }
+    var enabled = Array.from(selected.keys()).some(function (item) { return !item[action]; });
+    var foldId = action === 'fold' && enabled ? Store.uid('fold_') : null;
+    function applyFormat(item) {
+      if (!enabled) delete item[action];
+      else item[action] = foldId || true;
+    }
     window.getSelection().removeAllRanges();
     changes.forEach(function (change) {
       var block = change.block;
       if (block.type === 'image') {
-        setHighlight(block, enabled);
-        change.el.classList.toggle('image-highlight', enabled);
+        if (!selected.has(block)) return;
+        applyFormat(block);
+        if (action === 'highlight') change.el.classList.toggle('image-highlight', enabled);
         return;
       }
       var lastMarked;
       block.items = change.items.flatMap(function (item) {
         var bounds = selected.get(item);
         if (!bounds) return [item];
-        if (item.t === 'img') { setHighlight(item, enabled); lastMarked = item; return [item]; }
+        if (item.t === 'img' || item.t === 'tag') { applyFormat(item); lastMarked = item; return [item]; }
         var start = bounds[0], end = bounds[1];
         var middle = { ...item, v: item.v.slice(start, end) };
-        setHighlight(middle, enabled);
+        applyFormat(middle);
         lastMarked = middle;
         var parts = [middle];
         if (start) parts.unshift({ ...item, v: item.v.slice(0, start) });
         if (end < item.v.length) parts.push({ ...item, v: item.v.slice(end) });
         return parts;
       });
-      if (change.el.isContentEditable) {
+      if (change.el.isContentEditable && lastMarked) {
         // 保留键盘，光标停在标注末尾，后续输入不会替换刚选中的内容。
         var at = block.items.indexOf(lastMarked) + 1;
         change.el.innerHTML = itemsToEditable(block.items.slice(0, at)) +
@@ -2224,12 +2524,19 @@
         // Chromium 会把边界处输入的字并入左侧的 mark，留一个普通文本落点。
         caret.textContent = '\u200b';
         window.getSelection().collapse(caret.firstChild, 1);
+        if (action === 'fold') change.el.__finishEdit();
       }
     });
     Store.setBlocks(note.id, note.blocks);
+    if (action === 'fold') {
+      renderBlocks(note);
+      renderNotes();
+      return;
+    }
     changes.forEach(function (change) {
       if (change.block.type === 'text' && !change.el.isContentEditable) paintRich(change.el, change.block, note);
     });
+    renderNotes();
     updateImageToolUI();
   }
 
@@ -2240,7 +2547,7 @@
     var pendingRange;
     bar.addEventListener('pointerdown', function (e) {
       pendingRange = null;
-      if (!e.target.closest('.ed-highlight')) return;
+      if (!e.target.closest('.ed-highlight, .ed-format')) return;
       var range = noteSelection();
       if (range) pendingRange = range.cloneRange();
       e.preventDefault();
@@ -2265,14 +2572,16 @@
         Study.pick(note, mark && {id:mark.block.id,offset:mark.offset});
         return;
       }
-      if (act === 'highlight') {
+      if (act === 'highlight' || act === 'strike' || act === 'fold') {
         var range = noteSelection() || (e.detail && pendingRange);
         pendingRange = null;
         if (range && !range.collapsed && $('note-blocks').contains(range.commonAncestorContainer)) {
           if (imageTool) setImageTool(null);
-          highlightSelection(note, range);
+          formatSelection(note, range, act);
           return;
         }
+        if (act === 'fold') { UI.toast('选中图文后点折叠，单张图片可用右上角「⋯」折叠'); return; }
+        if (act !== 'highlight') { UI.toast('先选中文字，再点' + btn.textContent.trim()); return; }
         if (imageTool === act) { setImageTool(null); return; }
         if (!$('note-blocks').querySelector(IMAGE_HANDLE)) {
           UI.toast('先选中文字，再点高亮');
@@ -2375,6 +2684,11 @@
 
   function noteMoreMenu(note) {
     var items = [
+      pinAction(note),
+      { label: '分享笔记', icon: 'i-share', onClick: function () {
+        if (App.activeBlock) App.activeBlock.el.__finishEdit();
+        NoteShare.open(note);
+      }},
       { label: '关联笔记', icon: 'i-graph', onClick: function () { editRelatedNotes(note); } },
       { label: '查看局部关系图', icon: 'i-graph', onClick: function () { showLocalGraph(note.id); } },
       {
@@ -2621,7 +2935,7 @@
     var button = $('note-canvas-btn');
     var label = note && note.canvas ? '查看画布' : '创建画布';
     button.classList.toggle('hidden', !note || note.kind === 'diary');
-    button.lastElementChild.textContent = label;
+    button.lastElementChild.textContent = '画布';
     button.title = label;
     destroyInline();
     if (!note || !note.canvas) {
@@ -3364,7 +3678,7 @@
         var card = document.createElement('div');
         card.className = 'diary-card';
         var tb = (n.blocks || []).filter(function (b) { return b.type === 'text' && (b.text || '').trim(); })[0];
-        var imgs = (n.blocks || []).filter(function (b) { return b.type === 'image' && b.imageId; });
+        var imgs = (n.blocks || []).filter(function (b) { return b.type === 'image' && b.imageId && !b.fold; });
 
         var dt = document.createElement('div');
         dt.className = 'dt';
@@ -3373,7 +3687,7 @@
 
         var body = document.createElement('div');
         body.className = 'db';
-        if (tb) body.innerHTML = RUIBU.inline(tb.text);
+        if (tb) body.innerHTML = cardText(tb);
         else {
           var file = (n.blocks || []).find(function (b) { return b.type === 'file' && b.file; });
           body.textContent = file ? file.file.name : '图片日记';
@@ -3386,6 +3700,7 @@
           imgs.slice(0, 6).forEach(function (b) {
             var im = document.createElement('img');
             im.src = Store.getThumbnail(b.imageId);
+            im.dataset.turns = b.turns || 0;
             im.loading = 'lazy';
             im.draggable = false;
             dz.appendChild(im);
@@ -3884,6 +4199,9 @@
     while (index < items.length && offset >= itemLength(items[index])) offset -= itemLength(items[index++]);
     var images = ids.map(function (id) { return { t: 'img', imageId: id, w: 130 }; });
     var split = items[index];
+    if (split && split.fold && (offset || (index && items[index-1].fold === split.fold))) {
+      images.forEach(function (img) { img.fold = split.fold; });
+    }
     if (offset > 0 && split && split.t === 'text') {
       items.splice(index, 1, { ...split, v: split.v.slice(0, offset) }, ...images,
         { ...split, v: split.v.slice(offset) });
@@ -4104,7 +4422,7 @@
     Guide.bind(function (tab) {
       if (layerStack.length) closeAllLayers();
       switchTab(tab);
-    }, BUILD);
+    });
     // AI 问答
     bindAI();
 
@@ -4155,6 +4473,7 @@
 
     // 笔记详情
     $('note-back').addEventListener('click', function () { goBack(); });
+    bindNoteOrder();
     bindEditorBar();
     bindFileInputs();
     Study.init(function(note) {

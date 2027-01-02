@@ -234,6 +234,7 @@
        {id, type:'image', imageId}        // 旧版整块图片，仍然兼容
      ]
      文字项、行内图和整块图片均可带 highlight:true，不改变正文或图片文件。
+     文字项用 strike 和 fold 标注划线与折叠组。图片 turns 表示顺时针旋转的直角数。
      文字块里的图片是「行内图」，可以夹在文字中间；tag 是行内标签板块。
      text / imageIds / tags 都是推导出来的，供搜索、卡片预览、画布使用。 */
   function blockPlainText(b) {
@@ -265,7 +266,7 @@
       if (it.t === 'text') {
         if (!it.v) return;
         var last = merged[merged.length - 1];
-        if (last && last.t === 'text' && !!last.highlight === !!it.highlight) { last.v += it.v; return; }
+        if (last && last.t === 'text' && sameFormat(last, it)) { last.v += it.v; return; }
       }
       merged.push(it);
     });
@@ -273,6 +274,10 @@
     b.items = merged;
     b.text = blockPlainText(b);
     return b;
+  }
+
+  function sameFormat(a, b) {
+    return !!a.highlight === !!b.highlight && !!a.strike === !!b.strike && a.fold === b.fold;
   }
 
   function syncDerived(n) {
@@ -428,8 +433,36 @@
           (n.tags || []).some(function (t) { return t.toLowerCase().indexOf(k) !== -1; });
       });
     }
-    list.sort(function (a, b) { return b.createdAt - a.createdAt; });
+    list.sort(function (a, b) {
+      return Number(!!b.pinned) - Number(!!a.pinned) || noteRank(b) - noteRank(a);
+    });
     return list;
+  }
+
+  function noteRank(note) {
+    return note.pinned || note.listOrder || note.createdAt;
+  }
+
+  function swapNotes(first, second) {
+    var a = getNote(first), b = getNote(second);
+    if (!a || !b || a === b || !!a.pinned !== !!b.pinned) return false;
+    var key = a.pinned ? 'pinned' : 'listOrder';
+    // 同一毫秒批量创建的笔记也要可交换。仅修正重叠的排序值，不改创建日期。
+    var previous = Infinity;
+    queryNotes().forEach(function (note) {
+      if (!!note.pinned !== !!a.pinned) return;
+      if (noteRank(note) >= previous) {
+        note[key] = previous - 1;
+        note.updatedAt = now();
+      }
+      previous = noteRank(note);
+    });
+    var rank = noteRank(a);
+    a[key] = noteRank(b);
+    b[key] = rank;
+    a.updatedAt = b.updatedAt = now();
+    scheduleSave();
+    return true;
   }
 
   /* ---------- 画布 ---------- */
@@ -864,6 +897,8 @@
     newBlock: newBlock,
     normalizeAll: normalizeAll,
     normalizeNote: normalizeNote,
+    sameFormat: sameFormat,
+    swapNotes: swapNotes,
     getNote: getNote,
     deleteNote: deleteNote,
     queryNotes: queryNotes,

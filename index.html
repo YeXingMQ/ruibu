@@ -29,6 +29,9 @@
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.3"/><path d="m15.3 15.3 4.4 4.4"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M9 10.5l6-4M9 13.5l6 4"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M6 3h12M8 3v7l-4 5h16l-4-5V3M12 15v6"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><path d="M21 10a9 9 0 1 0-2 8M21 4v6h-6"/></symbol>
     <symbol id="i-highlight" viewBox="0 0 24 24"><path d="M7 12V4a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v8l-2 3H9zM7 12h10M9.5 15v3h5v-3"/><path d="M4 22h16" stroke="#f4c327" stroke-width="3"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="3" width="7.4" height="7.4" rx="1.8"/><rect x="3" y="13.6" width="7.4" height="7.4" rx="1.8"/><rect x="13.6" y="13.6" width="7.4" height="7.4" rx="1.8"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="12" cy="12" r="1.5" style="fill:currentColor;stroke:none"/><circle cx="18.5" cy="12" r="1.5" style="fill:currentColor;stroke:none"/></symbol>
@@ -428,14 +431,16 @@
 
   <!-- 笔记编辑工具条 -->
   <div class="editor-bar" id="editor-bar">
-    <button class="ed-btn" data-ed="tag" title="标签"><svg class="ico"><use href="#i-hash"/></svg></button>
+    <button class="ed-btn" data-ed="tag" title="标签"><svg class="ico"><use href="#i-hash"/></svg><span>标签</span></button>
     <button type="button" class="ed-btn ed-highlight" data-ed="highlight" title="高亮文字或图片" aria-label="高亮文字或图片" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-highlight"/></svg><span>高亮</span></button>
-    <button class="ed-btn" data-ed="album" title="从相册选图"><svg class="ico"><use href="#i-image"/></svg></button>
-    <button class="ed-btn" data-ed="camera" title="拍照"><svg class="ico"><use href="#i-camera"/></svg></button>
-    <button class="ed-btn" data-ed="file" title="导入文件" aria-label="导入文件"><svg class="ico" viewBox="0 0 24 24"><path d="M20 12 11 21a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7L8 18.4a2 2 0 0 1-2.8-2.8L15 5.8"/></svg></button>
+    <button type="button" class="ed-btn ed-format" data-ed="strike" title="划掉或恢复选中文字"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M17 6c-2-4-12-3-10 2l2 2M15 14c6 5-5 9-9 4M3 12h18"/></svg><span>划掉</span></button>
+    <button type="button" class="ed-btn ed-format" data-ed="fold" title="折叠或取消折叠选中文字"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="m8 4 4 4 4-4M4 12h16M8 20l4-4 4 4"/></svg><span>折叠</span></button>
+    <button class="ed-btn" data-ed="album" title="从相册选图"><svg class="ico"><use href="#i-image"/></svg><span>相册</span></button>
+    <button class="ed-btn" data-ed="camera" title="拍照"><svg class="ico"><use href="#i-camera"/></svg><span>拍照</span></button>
+    <button class="ed-btn" data-ed="file" title="导入文件" aria-label="导入文件"><svg class="ico" viewBox="0 0 24 24"><path d="M20 12 11 21a6 6 0 0 1-8.5-8.5L13 2a4 4 0 0 1 5.7 5.7L8 18.4a2 2 0 0 1-2.8-2.8L15 5.8"/></svg><span>文件</span></button>
     <button type="button" class="ed-btn ed-insert hidden" id="note-insert-after" data-ed="insert-after" title="在图片后插入文字或空行" aria-label="在图片后插入文字或空行" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-insert-after"/></svg><span>插入</span></button>
     <button type="button" class="ed-btn ed-canvas" id="note-canvas-btn" data-ed="canvas" title="创建画布"><svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg><span>创建画布</span></button>
-    <button class="ed-btn" data-ed="more" title="更多"><svg class="ico"><use href="#i-more"/></svg></button>
+    <button class="ed-btn" data-ed="more" title="更多"><svg class="ico"><use href="#i-more"/></svg><span>更多</span></button>
   </div>
   <div class="image-drop-bin" id="image-drop-bin" hidden>
     <svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg>
@@ -548,6 +553,7 @@
 <script src="js/bill-import.js"></script>
 <script src="js/ledger.js"></script>
 <script src="js/guide.js"></script>
+<script src="js/note-share.js"></script>
 <script src="js/app.js"></script>
 <script>
 /* 注册 Service Worker：https 或 localhost 下可用，从而支持「安装到桌面」 */
