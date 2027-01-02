@@ -12,7 +12,7 @@ import android.provider.OpenableColumns;
 import java.io.File;
 import java.io.FileNotFoundException;
 
-/** Shares individual camera output files with the system camera via URI grants. */
+/** Camera output and read-only note shares, accessible only via individual URI grants. */
 public class CaptureProvider extends ContentProvider {
     static File directory(Context context) {
         return new File(context.getCacheDir(), "capture");
@@ -20,14 +20,16 @@ public class CaptureProvider extends ContentProvider {
 
     static File fileFor(Context context, Uri uri) {
         String name = uri.getLastPathSegment();
-        if (uri.getPathSegments().size() != 1 || name == null || !name.matches("(share-)?[0-9a-f]{32}\\.jpg")) {
+        if (uri.getPathSegments().size() != 1 || name == null || !name.matches("(?:[0-9a-f]{32}\\.jpg|share-[0-9a-f]{32}\\.(?:jpg|pdf))")) {
             throw new IllegalArgumentException("Invalid capture URI");
         }
         return new File(directory(context), name);
     }
 
     @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return "image/jpeg"; }
+    @Override public String getType(Uri uri) {
+        return fileFor(getContext(), uri).getName().endsWith(".pdf") ? "application/pdf" : "image/jpeg";
+    }
 
     @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         File file = fileFor(getContext(), uri);
@@ -44,7 +46,11 @@ public class CaptureProvider extends ContentProvider {
         MatrixCursor cursor = new MatrixCursor(columns, 1);
         MatrixCursor.RowBuilder row = cursor.newRow();
         for (String column : columns) {
-            if (OpenableColumns.DISPLAY_NAME.equals(column)) row.add(file.getName().startsWith("share-") ? file.getName() : "photo.jpg");
+            if (OpenableColumns.DISPLAY_NAME.equals(column)) {
+                String name = file.getName();
+                if (name.endsWith(".pdf")) row.add("RUIBU-" + file.lastModified() + ".pdf");
+                else row.add(name.startsWith("share-") ? name : "photo.jpg");
+            }
             else if (OpenableColumns.SIZE.equals(column)) row.add(file.length());
             else row.add(null);
         }

@@ -2,7 +2,7 @@
 var NoteShare = (function () {
   'use strict';
 
-  async function pages(note, includeFolded, live) {
+  async function pages(note, includeFolded, live, progress) {
     const width = 900, margin = 56, line = 61, available = width - 2 * margin;
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -36,20 +36,33 @@ var NoteShare = (function () {
       out.height = Math.min(canvas.height, y + margin + (x > margin ? line : 0));
       out.getContext('2d').drawImage(canvas,0,0);
       const url = out.toDataURL('image/jpeg', .91);
+      const height = out.height;
+      // 小图用于长笔记预览，分享始终用原始尺寸。
+      out.width = 360;
+      out.height = Math.ceil(height*out.width/width);
+      out.getContext('2d').drawImage(canvas,0,0,width,height,0,0,out.width,out.height);
+      const thumbnail = out.toDataURL('image/jpeg', .82);
       out.width = out.height = 0;
       if (!url.startsWith('data:image/jpeg;base64,')) throw Error('生成长图失败，请稍后重试');
-      files.push(url);
+      files.push({url,thumbnail,width,height});
     }
     function newline() { x = margin; y += line; }
-    function space(h) {
-      if (y+h > canvas.height-margin) { save(); start(); }
+    // Let long notes repaint between pages and stop promptly if the preview is closed.
+    async function nextPage() {
+      save();
+      start();
+      progress(files.length);
+      await new Promise(resolve => setTimeout(resolve, 0));
     }
-    function text(value, item) {
+    async function text(value, item) {
       for (const char of value) {
         if (char === '\n') { newline(); continue; }
         const w = ctx.measureText(char).width;
         if (x+w > width-margin) newline();
-        space(line);
+        if (y+line > canvas.height-margin) {
+          await nextPage();
+          if (!live()) return;
+        }
         if (item.highlight) {
           ctx.fillStyle = '#ffed91';
           ctx.fillRect(x,y+18,w+1,27);
@@ -74,7 +87,10 @@ var NoteShare = (function () {
       const dw = w*scale, dh = h*scale;
       for (let top = 0; top < dh;) {
         const height = Math.min(dh-top, canvas.height-260);
-        space(height+20);
+        if (y+height+20 > canvas.height-margin) {
+          await nextPage();
+          if (!live()) return;
+        }
         ctx.save();
         ctx.beginPath();
         ctx.rect((width-dw)/2,y+8,dw,height);
@@ -99,7 +115,7 @@ var NoteShare = (function () {
         for (const item of block.type === 'image' ? [block] : block.items) {
           if (!live()) return [];
           if (!includeFolded && item.fold) {
-            if (previousFold !== item.fold) text('〔已折叠〕',{strike:false});
+            if (previousFold !== item.fold) await text('〔已折叠〕',{strike:false});
             previousFold = item.fold;
             continue;
           }
@@ -108,31 +124,94 @@ var NoteShare = (function () {
           else {
             const value = item.t === 'tag' ? '#' + item.v : item.v;
             if (value.trim()) visible = true;
-            text(value,item);
+            await text(value,item);
           }
         }
         if (x > margin) newline();
       }
+      if (!live()) return [];
       if (!visible) throw Error('没有可分享的图文，请检查正文和折叠选项');
       save();
       return files;
     } finally { canvas.width = canvas.height = 0; }
   }
 
-  function nativeShare(urls) {
+  const batchSize = 9;
+
+  function jpegBytes(page) {
+    const raw = atob(page.url.slice(page.url.indexOf(',')+1));
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return bytes;
+  }
+
+  // Each page embeds the original JPEG without a second compression pass.
+  // All non-image parts are ASCII, so string lengths are also byte offsets.
+  function pdfFile(data, name) {
+    const chunks = [], offsets = [0], kids = [];
+    let size = 0;
+    function append(part) {
+      chunks.push(part);
+      size += part.length;
+    }
+    function object(id, value, stream) {
+      offsets[id] = size;
+      append(id + ' 0 obj\n<< ' + value);
+      if (stream) {
+        append(' /Length ' + stream.length + ' >>\nstream\n');
+        append(stream);
+        append('\nendstream');
+      } else append(' >>');
+      append('\nendobj\n');
+    }
+    append('%PDF-1.4\n');
+    object(1, '/Type /Catalog /Pages 2 0 R');
+    data.forEach((page, i) => {
+      const id = 3+i*3, w = page.width/2, h = page.height/2;
+      kids.push(id+' 0 R');
+      object(id, '/Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] '+
+        '/Resources << /XObject << /Im '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R');
+      object(id+1, '/Type /XObject /Subtype /Image /Width '+page.width+' /Height '+page.height+
+        ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode', jpegBytes(page));
+      object(id+2, '', 'q '+w+' 0 0 '+h+' 0 0 cm /Im Do Q');
+    });
+    object(2, '/Type /Pages /Count '+kids.length+' /Kids ['+kids.join(' ')+']');
+    const xref = size;
+    append('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+    for (const offset of offsets.slice(1)) append(String(offset).padStart(10,'0')+' 00000 n \n');
+    append('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+    return new File(chunks,name+'.pdf',{type:'application/pdf'});
+  }
+
+  async function nativeShare(data, pdf, live) {
     const bridge = window.RuibuExport;
     bridge.resetShare();
     try {
-      for (const url of urls) {
-        const data = url.slice(url.indexOf(',')+1);
-        for (let i=0; i<data.length; i+=65536) {
-          if (!bridge.shareChunk(data.slice(i,i+65536), i+65536 >= data.length)) throw Error();
+      if (pdf) {
+        if (pdf.size > 64 * 1024 * 1024) throw Error('PDF 超过 64 MB，请改用分批发图');
+        // 48 KiB encodes to exactly 65536 base64 characters per bridge call.
+        const chunk = 48 * 1024;
+        for (let i = 0; i < pdf.size; i += chunk) {
+          const bytes = new Uint8Array(await pdf.slice(i,i+chunk).arrayBuffer());
+          if (!live()) { bridge.resetShare(); return; }
+          let str = '';
+          for (let j = 0; j < bytes.length; j += 4096) {
+            str += String.fromCharCode(...bytes.subarray(j,j+4096));
+          }
+          if (!bridge.sharePdfChunk(btoa(str),i+chunk >= pdf.size)) throw Error('无法准备 PDF，请改用分批发图');
+        }
+      } else {
+        for (const page of data) {
+          const raw = page.url.slice(page.url.indexOf(',')+1);
+          for (let i=0; i<raw.length; i+=65536) {
+            if (!bridge.shareChunk(raw.slice(i,i+65536), i+65536 >= raw.length)) throw Error('无法准备图片，请检查可用空间');
+          }
         }
       }
-      if (!bridge.shareImages()) throw Error();
-    } catch (_) {
+      if (!bridge.shareImages()) throw Error('无法打开分享面板，请重试');
+    } catch (err) {
       bridge.resetShare();
-      throw Error('无法准备分享图片，请检查可用空间');
+      throw err;
     }
   }
 
@@ -140,67 +219,126 @@ var NoteShare = (function () {
     if (App.pendingNoteImages(note.id)) { UI.toast('图片还在导入，请稍后分享'); return; }
     const body = document.createElement('div');
     body.className = 'share-preview';
-    body.innerHTML = '<p>仅分享本条笔记的图文，不含画布和文件附件。</p>' +
+    body.innerHTML = '<p>只分享正文和图片，不含画布与文件附件。</p>' +
       '<label><input type="checkbox"> 包含折叠的文字和图片</label>' +
-      '<p role="status"></p><div class="share-pages"></div>';
+      '<div class="share-format" hidden><button type="button">图片</button><button type="button">整篇 PDF</button></div>' +
+      '<p role="status"></p>' +
+      '<div class="share-batches" hidden><button type="button">上一批</button><strong></strong><button type="button">下一批</button></div>' +
+      '<div class="share-pages"></div>';
     const check = body.querySelector('input'), status = body.querySelector('[role=status]');
-    const list = body.querySelector('.share-pages');
+    const list = body.querySelector('.share-pages'), format = body.querySelector('.share-format');
+    const batches = body.querySelector('.share-batches');
+    const [pictures, documentButton] = format.children;
+    const [prev, counter, next] = batches.children;
+    const android = window.RuibuExport && RuibuExport.shareImages;
+    const name = 'RUIBU-'+Date.now();
     check.parentElement.hidden = !note.blocks.some(b=>b.fold || (b.items || []).some(i=>i.fold));
-    let revision = 0, urls = [], files = [], mode;
-    async function send() {
+    let revision = 0, data = [], batch = 0, pdf = false, files = [], mode, busy = false;
+    UI.modal({title:'分享笔记',bodyNode:body,actions:[
+      {label:'关闭'}, {label:'分享长图',cls:'primary',onClick:()=>{ send(); return false; }}
+    ]});
+    const button = document.querySelector('#modal-actions .primary');
+    function selectedPages() {
+      return pdf ? data : data.slice(batch*batchSize,(batch+1)*batchSize);
+    }
+    function caption() {
+      const action = mode === 'save' ? '保存' : '分享';
+      if (pdf) return action+' PDF';
+      if (data.length > batchSize) return action+'第 '+(batch+1)+' 批';
+      return action+(mode === 'save' && files.length > 1 ? ' ZIP' : '长图');
+    }
+    function render() {
+      const total = Math.ceil(data.length/batchSize), start = pdf ? 0 : batch*batchSize;
+      const selected = selectedPages();
+      const split = total > 1;
+      format.hidden = data.length < 2 || (android && !RuibuExport.sharePdfChunk);
+      pictures.textContent = split ? '分批发图' : '图片';
+      pictures.setAttribute('aria-pressed',String(!pdf));
+      documentButton.setAttribute('aria-pressed',String(pdf));
+      batches.hidden = pdf || !split;
+      counter.textContent = (batch+1)+' / '+total+' 批';
+      prev.disabled = batch === 0;
+      next.disabled = batch === total-1;
+      list.replaceChildren();
+      selected.forEach((page,i)=>{
+        const img = new Image();
+        img.alt = '笔记预览 '+(start+i+1);
+        img.loading = 'lazy';
+        img.src = data.length > batchSize ? page.thumbnail : page.url;
+        img.width = page.width;
+        img.height = page.height;
+        list.appendChild(img);
+      });
+      list.scrollTop = 0;
       try {
-        if (mode === 'android') nativeShare(urls);
+        files = [];
+        if (pdf) files = [pdfFile(data,name)];
+        else if (!android) {
+          files = selected.map((page,i)=>new File([jpegBytes(page)],
+            name+'-'+String(start+i+1).padStart(2,'0')+'.jpg',{type:'image/jpeg'}));
+        }
+        mode = android ? 'android' : navigator.share && navigator.canShare && navigator.canShare({files}) ? 'web' : 'save';
+        status.textContent = pdf ? '共 '+data.length+' 页，合成 1 个 PDF 文件。' :
+          split ? '共 '+data.length+' 张，本批第 '+(start+1)+'–'+(start+selected.length)+' 张。'+
+            (mode === 'save' ? '按批保存后发送。' : batch === total-1 ? '这是最后一批。' : '发完后返回，点「下一批」。') :
+          '共 '+data.length+' 张，'+(mode === 'save' ? '保存后可发给好友。' : '可发送至微信、QQ 等应用。');
+        button.textContent = caption();
+        button.disabled = false;
+      } catch (error) { status.textContent = error.message; button.disabled = true; }
+    }
+    function setBusy(value) {
+      busy = value;
+      button.disabled = check.disabled = value;
+      format.inert = batches.inert = value;
+    }
+    async function send() {
+      if (busy || button.disabled) return;
+      setBusy(true);
+      const live = () => body.isConnected;
+      try {
+        if (mode === 'android') await nativeShare(selectedPages(),pdf && files[0],live);
         else if (mode === 'web') await navigator.share({files});
         else if (files.length === 1) Store.download(files[0].name, files[0]);
         else {
           const {zipSync} = await import('../vendor/fflate/fflate.js');
           const parts = {};
           for (const file of files) parts[file.name] = new Uint8Array(await file.arrayBuffer());
-          if (body.isConnected) Store.download('RUIBU-'+Date.now()+'.zip',zipSync(parts,{level:0}),'application/zip');
+          if (live()) Store.download(name+'-'+(batch+1)+'.zip',zipSync(parts,{level:0}),'application/zip');
         }
-        if (body.isConnected) UI.close();
+        // The Android chooser does not confirm delivery. Leave this batch selected for retry.
+        if (live() && (pdf || data.length <= batchSize)) UI.close();
       } catch (error) {
-        if (!body.isConnected || error.name === 'AbortError') return;
+        if (!live() || error.name === 'AbortError') return;
         if (mode === 'web') {
           mode = 'save';
-          button.textContent = '保存长图';
+          button.textContent = caption();
           status.textContent = '此浏览器无法直接分享，可以保存后发送。';
         } else status.textContent = error.message;
-      }
+      } finally { setBusy(false); }
     }
-    UI.modal({title:'分享笔记',bodyNode:body,actions:[
-      {label:'取消'}, {label:'分享长图',cls:'primary',onClick:()=>{ send(); return false; }}
-    ]});
-    const button = document.querySelector('#modal-actions .primary');
     async function refresh() {
       const current = ++revision;
       const live = () => current === revision && body.isConnected;
-      button.disabled = true;
+      button.disabled = format.hidden = batches.hidden = true;
+      batch = 0;
+      data = [];
+      files = [];
       list.replaceChildren();
       status.textContent = '正在生成预览…';
       try {
-        const data = await pages(note,check.checked,live);
-        if (!live()) return;
-        urls = data;
-        mode = window.RuibuExport && RuibuExport.shareImages ? 'android' : 'save';
-        if (mode !== 'android') {
-          files = urls.map((url,i)=>{
-            const bytes = Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
-            return new File([bytes],'RUIBU-'+Date.now()+'-'+(i+1)+'.jpg',{type:'image/jpeg'});
-          });
-          if (navigator.share && navigator.canShare && navigator.canShare({files})) mode='web';
-        }
-        urls.forEach((url,i)=>{
-          const img = new Image();
-          img.alt = '笔记预览 '+(i+1);
-          img.src = url;
-          list.appendChild(img);
+        const result = await pages(note,check.checked,live,count=>{
+          if (live()) status.textContent = '正在生成预览，已完成 '+count+' 页…';
         });
-        status.textContent = '共 '+urls.length+' 张，'+(mode === 'save' ? '保存后可发给好友。' : '可发送至微信、QQ 等应用。');
-        button.textContent = mode === 'save' ? (files.length > 1 ? '保存 ZIP' : '保存长图') : '分享长图';
-        button.disabled = false;
+        if (!live()) return;
+        data = result;
+        if (data.length === 1) pdf = false;
+        render();
       } catch (err) { if (live()) status.textContent = err.message; }
     }
+    prev.onclick = () => { if (!busy && batch > 0) { batch--; render(); } };
+    next.onclick = () => { if (!busy && (batch+1)*batchSize < data.length) { batch++; render(); } };
+    pictures.onclick = () => { if (!busy && pdf) { pdf = false; render(); } };
+    documentButton.onclick = () => { if (!busy && !pdf) { pdf = true; render(); } };
     check.onchange = refresh;
     refresh();
   }

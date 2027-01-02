@@ -35,7 +35,7 @@
   };
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.4.1';
+  var BUILD = '1.4.2';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 

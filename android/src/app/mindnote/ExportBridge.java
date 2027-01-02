@@ -13,7 +13,7 @@ import android.widget.Toast;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 
-/** Stage only app-generated text in private cache, then let the user choose the destination. */
+/** Stage exports and read-only note shares in private cache. */
 public final class ExportBridge {
     static final int REQUEST = 1003;
     private final Activity activity;
@@ -43,17 +43,29 @@ public final class ExportBridge {
     }
 
     @JavascriptInterface public synchronized boolean shareChunk(String data, boolean last) {
+        return appendShare(data, last, false);
+    }
+
+    @JavascriptInterface public synchronized boolean sharePdfChunk(String data, boolean last) {
+        return appendShare(data, last, true);
+    }
+
+    private boolean appendShare(String data, boolean last, boolean pdf) {
         if (data == null || data.isEmpty() || data.length() > 65536) return false;
         try {
             byte[] bytes = Base64.decode(data, Base64.NO_WRAP);
             shareBytes += bytes.length;
             if (shareBytes > 64 * 1024 * 1024) throw new IOException();
+            if (!shares.isEmpty() && shares.get(0).getName().endsWith(".pdf") != pdf) throw new IOException();
             if (shareStream == null) {
-                if (shares.size() >= 40 || bytes.length < 3 || bytes[0] != -1 || bytes[1] != -40 || bytes[2] != -1)
+                if (pdf) {
+                    if (!shares.isEmpty() || bytes.length < 5 ||
+                            !"%PDF-".equals(new String(bytes, 0, 5, StandardCharsets.US_ASCII))) throw new IOException();
+                } else if (shares.size() >= 9 || bytes.length < 3 || bytes[0] != -1 || bytes[1] != -40 || bytes[2] != -1)
                     throw new IOException();
                 File dir = CaptureProvider.directory(activity);
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException();
-                File file = new File(dir, "share-" + UUID.randomUUID().toString().replace("-", "") + ".jpg");
+                File file = new File(dir, "share-" + UUID.randomUUID().toString().replace("-", "") + (pdf ? ".pdf" : ".jpg"));
                 shares.add(file);
                 shareStream = new BufferedOutputStream(new FileOutputStream(file));
             }
@@ -76,7 +88,7 @@ public final class ExportBridge {
             if (activity.isFinishing() || activity.isDestroyed()) return;
             boolean multiple = images.size() > 1;
             Intent send = new Intent(multiple ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
-            send.setType("image/jpeg");
+            send.setType(images.get(0).getLastPathSegment().endsWith(".pdf") ? "application/pdf" : "image/jpeg");
             if (multiple) send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, images);
             else send.putExtra(Intent.EXTRA_STREAM, images.get(0));
             ClipData clip = ClipData.newRawUri("RUIBU", images.get(0));
