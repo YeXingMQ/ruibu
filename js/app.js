@@ -35,7 +35,7 @@
   };
 
   var $ = function (id) { return document.getElementById(id); };
-  var BUILD = '1.4.2';
+  var BUILD = '1.4.3';
   window.__BUILD = BUILD;
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
 
@@ -644,6 +644,10 @@
     viewImage(photos, start, true);
   }
 
+  App.previewShare = function (pages, at) {
+    viewImage(pages.map(function (page) { return {src:page.url}; }), at);
+  };
+
   function viewImage(photos, index, spatial) {
     if (!photos[index] || App.viewer) return;
     var mask = document.createElement('div');
@@ -1169,6 +1173,11 @@
 
   /** 返回按钮 / 安卓返回键：关掉最上面一层 */
   function goBack() {
+    // The full-resolution viewer may sit above a share dialog.
+    if (App.viewer && layerStack.length && layerStack[layerStack.length-1].kind === 'image') {
+      try { history.back(); } catch (e) { popLayer(); }
+      return true;
+    }
     if (Guide.close() || Appearance.close() || Materials.close()) return true;
     if ($('main').classList.contains('searching')) {
       $('search-input').blur();

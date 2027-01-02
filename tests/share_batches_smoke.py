@@ -15,7 +15,7 @@ def run(browser):
     p.evaluate(r"""async()=>{
       // A tall image takes ten pages. Two copies exercise the boundary between batches.
       const c = document.createElement('canvas');
-      c.width=200; c.height=25000;
+      c.width=200; c.height=14500;
       const g=c.getContext('2d');
       g.fillStyle='white'; g.fillRect(0,0,c.width,c.height);
       g.fillStyle='#178459'; g.font='16px sans-serif';
@@ -57,6 +57,14 @@ def run(browser):
     batch(1,9)
     p.tap(nxt)
     batch(10,18)
+    thumb = p.locator('.share-pages img').first
+    assert thumb.evaluate('async img=>{await img.decode();return img.naturalWidth}') == 900
+    thumb.tap()
+    p.wait_for_selector('.iv-page-ready img')
+    assert p.locator('.iv-page-ready img').first.evaluate('img=>img.naturalWidth') == 1800
+    p.evaluate('window.__ruibuBack()')
+    p.wait_for_selector('.img-viewer',state='detached')
+    assert '10–18' in status.inner_text()
     p.tap(prev)
     batch(1,9)
     assert p.evaluate('sent[0].join()===sent[2].join()')

@@ -131,7 +131,9 @@
       if (!w || !h) throw new Error('Invalid image dimensions');
       var ratio = Math.max(w, h) / Math.min(w, h);
       var preview = thumbnail ? await previewImage(blob, img, w, h) : '';
-      if (ratio >= 3 || blob.size < 420 * 1024 && Math.max(w, h) <= 4096) {
+      // Keep small note screenshots lossless. AI attachments use the original size budget.
+      var preserveBytes = thumbnail && blob.type === 'image/png' ? 2 * 1024 * 1024 : 420 * 1024;
+      if (ratio >= 3 || blob.size < preserveBytes && Math.max(w, h) <= 4096) {
         return { src: await readFileAsDataURL(blob), w: w, h: h, preview: preview };
       }
 
@@ -144,10 +146,11 @@
         var ctx = cv.getContext('2d');
         ctx.fillStyle = '#0b0d11';
         ctx.fillRect(0, 0, cv.width, cv.height);
+        if (thumbnail) ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, cv.width, cv.height);
 
         if (hasImageDetail(cv)) {
-          var encoded = await new Promise(function (resolve) { cv.toBlob(resolve, 'image/jpeg', 0.84); });
+          var encoded = await new Promise(function (resolve) { cv.toBlob(resolve, 'image/jpeg', thumbnail ? 0.94 : 0.84); });
           if (encoded && encoded.size < blob.size) {
             return { src: await readFileAsDataURL(encoded), w: cv.width, h: cv.height, preview: preview };
           }
@@ -165,7 +168,7 @@
 
   /** 新增图片，返回 imageId */
   async function addImage(file) {
-    var prepared = await prepareImage(file, null, true);
+    var prepared = await prepareImage(file, 2560, true);
     var id = uid('img_');
     await DB.set('images', id, prepared.src);
     imgCache[id] = prepared.src;
